@@ -17,6 +17,7 @@ use Drupal\Component\Utility\Html;
 use Drupal\asu_application\ApplicationAttachmentManager;
 use Drupal\asu_application\ApplicationMessageManager;
 use Drupal\asu_application\Entity\Application;
+use Drupal\asu_application\Notification\ApplicationMessageNotificationMailTrait;
 use Drupal\asu_application\Notification\ApplicationProjectResolverTrait;
 use Drupal\asu_application\Notification\SenderNameResolverTrait;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -26,6 +27,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * Form for sending messages about an application to the salesperson.
  */
 final class ApplicationMessageForm extends FormBase {
+  use ApplicationMessageNotificationMailTrait;
   use ApplicationProjectResolverTrait;
   use SenderNameResolverTrait;
 
@@ -195,27 +197,14 @@ final class ApplicationMessageForm extends FormBase {
       $salesThreadUrl = $this->getSalesThreadUrl();
       $senderName = $this->resolveSenderName();
       $mailBody = $this->sanitizeBodyForNotification($body);
-      $lines = [
-        (string) $this->t('You have received a new message in the application service.', [], ['langcode' => $recipientLangcode]),
-        (string) $this->t('This is an automated message. Please do not reply to this email.', [], ['langcode' => $recipientLangcode]),
-        '',
-        (string) $this->t('Project: @project', ['@project' => $projectLabel !== '' ? $projectLabel : '-'], ['langcode' => $recipientLangcode]),
-        (string) $this->t('Application ID: @id', ['@id' => (string) $this->application->id()], ['langcode' => $recipientLangcode]),
-        (string) $this->t('Sender: @name', ['@name' => $senderName], ['langcode' => $recipientLangcode]),
-      ];
-      $lines = array_merge(
-            $lines, [
-              '',
-              (string) $this->t('Message content:', [], ['langcode' => $recipientLangcode]),
-              '',
-              $mailBody,
-              '',
-            ]
-        );
-
-      if ($salesThreadUrl !== '') {
-        $lines[] = (string) $this->t('Open chat: @url', ['@url' => $salesThreadUrl], ['langcode' => $recipientLangcode]);
-      }
+      $lines = $this->buildApplicationMessageNotificationLines(
+        $recipientLangcode,
+        $projectLabel,
+        (int) $this->application->id(),
+        $senderName,
+        $mailBody,
+        $salesThreadUrl,
+      );
 
       $this->mailManager->mail(
             'asu_application', 'application_message_notification', $recipientMail, $recipientLangcode, [
