@@ -2,7 +2,6 @@
 
 namespace Drupal\asu_rest\Plugin\rest\resource;
 
-use Drupal\Core\Cache\Cache;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Field\EntityReferenceFieldItemListInterface;
 use Drupal\node\Entity\Node;
@@ -505,7 +504,7 @@ class ElasticSearch extends ResourceBase {
 
       $responseArray = $apartments;
       if (count($responseArray) > 0) {
-        \Drupal::cache()->set($cid, $responseArray, Cache::PERMANENT, ['apartment_entity_list']);
+        \Drupal::cache()->set($cid, $responseArray, asu_rest_search_cache_expire(), ['apartment_entity_list']);
       }
     }
 

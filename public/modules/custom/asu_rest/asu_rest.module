@@ -7,6 +7,9 @@
 
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\asu_content\Entity\Project;
+use Drupal\datetime\Plugin\Field\FieldType\DateTimeItemInterface;
+use Drupal\node\Entity\Node;
 use Drupal\node\NodeInterface;
 
 /**
@@ -14,6 +17,36 @@ use Drupal\node\NodeInterface;
  */
 function asu_rest_search_cache_tag(): string {
   return 'apartment_entity_list';
+}
+
+/**
+ * Expiry of search payloads: the last second before the next period boundary.
+ *
+ * @return int
+ *   Unix timestamp, or Cache::PERMANENT if no published project has a future
+ *   boundary.
+ */
+function asu_rest_search_cache_expire(): int {
+  $now = gmdate(DateTimeItemInterface::DATETIME_STORAGE_FORMAT, \Drupal::time()->getRequestTime());
+  // Payloads are shared between users, so access must not affect the expiry.
+  $query = \Drupal::entityQuery('node')
+    ->accessCheck(FALSE)
+    ->condition('type', 'project')
+    ->condition('status', 1);
+  $query->condition($query->orConditionGroup()
+    ->condition('field_application_start_time', $now, '>')
+    ->condition('field_application_end_time', $now, '>'));
+
+  $boundaries = [];
+  // All matches are read: the earliest stored value may be an invalid date.
+  foreach (Node::loadMultiple($query->execute()) as $project) {
+    if ($project instanceof Project) {
+      $boundaries[] = $project->getNextApplicationBoundary();
+    }
+  }
+  $boundaries = array_filter($boundaries);
+
+  return $boundaries ? min($boundaries) - 1 : Cache::PERMANENT;
 }
 
 /**

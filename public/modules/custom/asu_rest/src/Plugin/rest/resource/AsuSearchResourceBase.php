@@ -129,13 +129,15 @@ abstract class AsuSearchResourceBase extends ResourceBase {
   }
 
   /**
-   * Build a cacheable resource response from an already built payload.
+   * Build a resource response cacheable until the next period boundary.
    */
   protected function buildCacheableResponse(array $payload, int $status = 200): ResourceResponse {
     $response = new ResourceResponse($payload, $status, $this->getTestingHeaders());
+    $expire = asu_rest_search_cache_expire();
+    $remaining = $expire === Cache::PERMANENT ? Cache::PERMANENT : $expire - \Drupal::time()->getRequestTime();
     $cache = (new CacheableMetadata())
       ->setCacheContexts(['url.query_args'])
-      ->setCacheMaxAge((int) (getenv('ASU_REST_API_CACHE_MAX_AGE') ?: 0));
+      ->setCacheMaxAge(Cache::mergeMaxAges((int) (getenv('ASU_REST_API_CACHE_MAX_AGE') ?: 0), $remaining));
     $response->addCacheableDependency($cache);
     return $response;
   }
@@ -197,7 +199,7 @@ abstract class AsuSearchResourceBase extends ResourceBase {
    * Store payload in cache.
    */
   protected function setCachedPayload(string $cid, array $payload): void {
-    \Drupal::cache()->set($cid, $payload, Cache::PERMANENT, [self::CACHE_TAG]);
+    \Drupal::cache()->set($cid, $payload, asu_rest_search_cache_expire(), [self::CACHE_TAG]);
   }
 
   /**

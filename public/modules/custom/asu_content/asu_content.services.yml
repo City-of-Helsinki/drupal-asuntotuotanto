@@ -10,5 +10,10 @@ services:
     arguments: ['@entity_type.manager']
     tags:
       - { name: queue_worker }
+  asu_content.application_period_cache_subscriber:
+    class: Drupal\asu_content\EventSubscriber\ApplicationPeriodCacheSubscriber
+    arguments: ['@datetime.time', '@page_cache_kill_switch']
+    tags:
+      - { name: event_subscriber }
   monolog.processor.asu_context_sanitizer:
     class: Drupal\asu_content\Logger\ContextSanitizerProcessor

@@ -140,6 +140,38 @@ trait ProjectApartmentContentModelTrait {
   }
 
   /**
+   * Ensure project state of sale terms and field exist.
+   *
+   * @param string[] $termIds
+   *   Term machine names to create.
+   */
+  protected function ensureProjectStateOfSale(array $termIds): void {
+    Vocab::create(['id' => 'state_of_sale', 'label' => 'State of sale'])->save();
+    foreach ($termIds as $term_id) {
+      ConfigTerm::create([
+        'id' => $term_id,
+        'vid' => 'state_of_sale',
+        'label' => $term_id,
+      ])->save();
+    }
+    $this->ensureEntityReferenceField('field_state_of_sale', 'project', 'config_terms_term', 1, 'State of sale');
+  }
+
+  /**
+   * Creates the application tables read by getApartmentApplicationCounts().
+   */
+  protected function createApplicationTables(): void {
+    $int = ['type' => 'int', 'not null' => TRUE];
+    $schema = $this->container->get('database')->schema();
+    $schema->createTable('asu_application', [
+      'fields' => ['id' => $int, 'project_id' => $int, 'field_locked' => $int],
+    ]);
+    $schema->createTable('asu_application__apartment', [
+      'fields' => ['entity_id' => $int, 'apartment_id' => $int],
+    ]);
+  }
+
+  /**
    * Creates a simple field on a node bundle.
    *
    * @param string $field_name
