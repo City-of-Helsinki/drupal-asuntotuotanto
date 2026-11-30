@@ -8,6 +8,7 @@ use Drupal\asu_api\Api\BackendApi\BackendApi;
 use Drupal\asu_application\ApplicationAttachmentManager;
 use Drupal\asu_application\ApplicationMessageManager;
 use Drupal\asu_application\Entity\Application;
+use Drupal\asu_application\Notification\ApplicationMessageNotificationMailTrait;
 use Drupal\asu_application\Notification\SenderNameResolverTrait;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -33,6 +34,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * )
  */
 final class ApplicationMessages extends ResourceBase {
+  use ApplicationMessageNotificationMailTrait;
   use SenderNameResolverTrait;
 
   /**
@@ -206,6 +208,7 @@ final class ApplicationMessages extends ResourceBase {
         $coApplicantEmail,
         $mainApplicantEmail,
       );
+      $mailBody = $this->sanitizeBodyForNotification($body);
       foreach ($customerRecipients as $recipient) {
         $buyerMail = (string) ($recipient['mail'] ?? '');
         if ($buyerMail === '') {
@@ -221,34 +224,14 @@ final class ApplicationMessages extends ResourceBase {
           ['@id' => (string) $application_id],
           ['langcode' => $buyerLangcode],
         );
-        $lines = [
-          (string) $this->t('You have received a new message in the application service.', [], ['langcode' => $buyerLangcode]),
-          '',
-          (string) $this->t('Project: @project', ['@project' => $projectLabel !== '' ? $projectLabel : '-'], ['langcode' => $buyerLangcode]),
-          (string) $this->t('Application ID: @id', ['@id' => (string) $application_id], ['langcode' => $buyerLangcode]),
-          (string) $this->t('Sender: @name', ['@name' => $senderName], ['langcode' => $buyerLangcode]),
-          '',
-          (string) $this->t('Message content:', [], ['langcode' => $buyerLangcode]),
-          '',
-          $body,
-          '',
-        ];
-
-        if ($customerThreadUrl !== '') {
-          $lines[] = (string) $this->t('Open chat: @url', ['@url' => $customerThreadUrl], ['langcode' => $buyerLangcode]);
-        }
-
-        foreach ($messageAttachments as $attachment) {
-          $openUrl = $this->buildAttachmentOpenUrl((string) ($attachment['download_url'] ?? ''));
-          if ($openUrl === '') {
-            continue;
-          }
-
-          $lines[] = '';
-          $lines[] = (string) $this->t('Open attachment: @url', ['@url' => $openUrl], ['langcode' => $buyerLangcode]);
-        }
-
-        $lines[] = (string) $this->t('This is an automated message. Please do not reply to this email.', [], ['langcode' => $buyerLangcode]);
+        $lines = $this->buildApplicationMessageNotificationLines(
+          $buyerLangcode,
+          $projectLabel,
+          (int) $application_id,
+          $senderName,
+          $mailBody,
+          $customerThreadUrl,
+        );
 
         $this->mailManager->mail('asu_application', 'application_message_notification', $buyerMail, $buyerLangcode, [
           'subject' => $subject,
@@ -359,7 +342,7 @@ final class ApplicationMessages extends ResourceBase {
    * Builds customer-facing message thread URL.
    */
   private function getCustomerThreadUrl(int $applicationId): string {
-    return $this->buildAbsoluteUrl('/application/' . $applicationId . '/messages');
+    return $this->buildAbsoluteUrl('/user/register?destination=' . rawurlencode('/application/' . $applicationId . '/messages'));
   }
 
   /**
@@ -379,22 +362,6 @@ final class ApplicationMessages extends ResourceBase {
     $host = $request ? $request->getSchemeAndHttpHost() : '';
 
     return $host . $path;
-  }
-
-  /**
-   * Builds customer attachment open URL from attachment download URL.
-   */
-  private function buildAttachmentOpenUrl(string $downloadUrl): string {
-    $downloadUrl = trim($downloadUrl);
-    if ($downloadUrl === '') {
-      return '';
-    }
-
-    if (preg_match('#^https?://#i', $downloadUrl) === 1) {
-      return str_replace('/download', '/open', $downloadUrl);
-    }
-
-    return $this->buildAbsoluteUrl(str_replace('/download', '/open', $downloadUrl));
   }
 
   /**
