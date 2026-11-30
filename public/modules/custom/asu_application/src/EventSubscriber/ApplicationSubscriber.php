@@ -177,100 +177,7 @@ class ApplicationSubscriber implements EventSubscriberInterface {
       $application->save();
 
       try {
-        $recipients = $this->messageManager->resolveCustomerRecipients(
-          $application,
-          $this->extractCoApplicantEmail($application),
-          $this->extractMainApplicantEmail($application),
-        );
-        if ($recipients !== []) {
-          $project_name = '';
-          if ($application->hasField('project') && ($proj = $application->get('project')->entity)) {
-            $project_name = $proj->label();
-          }
-          elseif ($application->hasField('project_id') && ($nid = (int) ($application->get('project_id')->value ?? 0))) {
-            if ($nid > 0) {
-              // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
-              $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
-              if ($node) {
-                $project_name = $node->label();
-              }
-            }
-          }
-          if ($project_name === '' || $project_name === NULL) {
-            $project_name = $this->t('our project');
-          }
-
-          /** @var \Drupal\Core\Mail\MailManagerInterface $mailManager */
-          // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
-          $mailManager = \Drupal::service('plugin.manager.mail');
-          $defaultLangcode = $this->languageManager->getDefaultLanguage()->getId();
-
-          $params = [];
-          $params['subject'] = $this->t('Kiitos hakemuksestasi / Thank you for your application');
-          $params['message_lines'] = [
-            // FI.
-            $this->t('Kiitos - olemme vastaanottaneet hakemuksesi kohteeseemme @project_name.', ['@project_name' => $project_name]),
-            '',
-            $this->t('Hakemuksesi on voimassa koko rakennusajan.'),
-            '',
-            $this->t('Arvonnan / huoneistojaon jälkeen voit tarkastaa oman sijoituksesi kirjautumalla kotisivuillemme:'),
-            'asuntotuotanto.hel.fi.',
-            '',
-            '------------------------------------------------------------',
-            '',
-            // EN.
-            $this->t('Thank you - we have received your application for @project_name.', ['@project_name' => $project_name]),
-            '',
-            $this->t('Your application will remain valid throughout the construction period.'),
-            '',
-            $this->t('After the lottery / apartment distribution, you can check your position by logging into our website:'),
-            'asuntotuotanto.hel.fi.',
-            '',
-            $this->t('This is an automated message – please do not reply to this email.'),
-          ];
-
-          foreach ($recipients as $recipient) {
-            $to = trim((string) ($recipient['mail'] ?? ''));
-            if ($to === '') {
-              continue;
-            }
-
-            $langcode = trim((string) ($recipient['langcode'] ?? ''));
-            if ($langcode === '') {
-              $langcode = $defaultLangcode;
-            }
-
-            $result = $mailManager->mail('asu_application', 'application_submission', $to, $langcode, $params, NULL, TRUE);
-
-            if (!empty($result['result'])) {
-              // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
-              \Drupal::logger('asu_application')->notice(
-                'Confirmation email sent for application @id to @to (lang: @lang). Subject: @subject. Project: @project.',
-                [
-                  '@id' => $application->id(),
-                  '@to' => $to,
-                  '@lang' => $langcode,
-                  '@subject' => $params['subject'],
-                  '@project' => $project_name,
-                ]
-              );
-            }
-            else {
-              // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
-              \Drupal::logger('asu_application')->warning(
-                'Confirmation email FAILED (no exception) for application @id to @to (lang: @lang). Subject: @subject. Project: @project.',
-                [
-                  '@id' => $application->id(),
-                  '@to' => $to,
-                  '@lang' => $langcode,
-                  '@subject' => $params['subject'],
-                  '@project' => $project_name,
-                ]
-              );
-            }
-          }
-
-        }
+        $this->sendSubmissionConfirmationMails($application);
       }
       catch (\Throwable $e) {
         // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
@@ -329,6 +236,122 @@ class ApplicationSubscriber implements EventSubscriberInterface {
       $this->messenger()->addError($this->t('Unfortunately we were unable to handle your application.'));
       $this->queue->createItem($application->id());
     }
+  }
+
+  /**
+   * Send application submission confirmations to resolved recipients.
+   */
+  private function sendSubmissionConfirmationMails($application): void {
+    $recipients = $this->messageManager->resolveCustomerRecipients(
+      $application,
+      $this->extractCoApplicantEmail($application),
+      $this->extractMainApplicantEmail($application),
+    );
+    if ($recipients === []) {
+      return;
+    }
+
+    $projectName = $this->resolveSubmissionProjectName($application);
+    /** @var \Drupal\Core\Mail\MailManagerInterface $mailManager */
+    // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
+    $mailManager = \Drupal::service('plugin.manager.mail');
+    $defaultLangcode = $this->languageManager->getDefaultLanguage()->getId();
+    $params = $this->buildSubmissionMailParams($projectName);
+
+    foreach ($recipients as $recipient) {
+      $to = trim((string) ($recipient['mail'] ?? ''));
+      if ($to === '') {
+        continue;
+      }
+
+      $langcode = trim((string) ($recipient['langcode'] ?? '')) ?: $defaultLangcode;
+      $result = $mailManager->mail('asu_application', 'application_submission', $to, $langcode, $params, NULL, TRUE);
+      $this->logSubmissionMailResult($application->id(), $to, $langcode, (string) $params['subject'], $projectName, $result);
+    }
+  }
+
+  /**
+   * Resolve human-readable project name for submission email content.
+   */
+  private function resolveSubmissionProjectName($application): string {
+    if ($application->hasField('project') && ($project = $application->get('project')->entity)) {
+      return (string) $project->label();
+    }
+
+    if ($application->hasField('project_id')) {
+      $nodeId = (int) ($application->get('project_id')->value ?? 0);
+      if ($nodeId > 0) {
+        // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
+        $node = \Drupal::entityTypeManager()->getStorage('node')->load($nodeId);
+        if ($node) {
+          return (string) $node->label();
+        }
+      }
+    }
+
+    return (string) $this->t('our project');
+  }
+
+  /**
+   * Build parameter payload for application submission emails.
+   */
+  private function buildSubmissionMailParams(string $projectName): array {
+    return [
+      'subject' => $this->t('Kiitos hakemuksestasi / Thank you for your application'),
+      'message_lines' => [
+        // FI.
+        $this->t('Kiitos - olemme vastaanottaneet hakemuksesi kohteeseemme @project_name.', ['@project_name' => $projectName]),
+        '',
+        $this->t('Hakemuksesi on voimassa koko rakennusajan.'),
+        '',
+        $this->t('Arvonnan / huoneistojaon jälkeen voit tarkastaa oman sijoituksesi kirjautumalla kotisivuillemme:'),
+        'asuntotuotanto.hel.fi.',
+        '',
+        '------------------------------------------------------------',
+        '',
+        // EN.
+        $this->t('Thank you - we have received your application for @project_name.', ['@project_name' => $projectName]),
+        '',
+        $this->t('Your application will remain valid throughout the construction period.'),
+        '',
+        $this->t('After the lottery / apartment distribution, you can check your position by logging into our website:'),
+        'asuntotuotanto.hel.fi.',
+        '',
+        $this->t('This is an automated message – please do not reply to this email.'),
+      ],
+    ];
+  }
+
+  /**
+   * Log mail send result for submission confirmations.
+   */
+  private function logSubmissionMailResult(int $applicationId, string $to, string $langcode, string $subject, string $projectName, array $result): void {
+    if (!empty($result['result'])) {
+      // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
+      \Drupal::logger('asu_application')->notice(
+        'Confirmation email sent for application @id to @to (lang: @lang). Subject: @subject. Project: @project.',
+        [
+          '@id' => $applicationId,
+          '@to' => $to,
+          '@lang' => $langcode,
+          '@subject' => $subject,
+          '@project' => $projectName,
+        ]
+      );
+      return;
+    }
+
+    // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
+    \Drupal::logger('asu_application')->warning(
+      'Confirmation email FAILED (no exception) for application @id to @to (lang: @lang). Subject: @subject. Project: @project.',
+      [
+        '@id' => $applicationId,
+        '@to' => $to,
+        '@lang' => $langcode,
+        '@subject' => $subject,
+        '@project' => $projectName,
+      ]
+    );
   }
 
   /**
