@@ -260,45 +260,6 @@ final class ApplicationMessageForm extends FormBase {
   }
 
   /**
-   * Removes attachment helper lines from email body text.
-   */
-  private function sanitizeBodyForNotification(string $body): string {
-    $rawLines = preg_split('/\R/u', $body) ?: [];
-    $sanitizedLines = [];
-    $skipAttachmentUrl = FALSE;
-
-    foreach ($rawLines as $line) {
-      $trimmed = trim($line);
-      if ($trimmed === '') {
-        $sanitizedLines[] = '';
-        continue;
-      }
-
-      if (str_starts_with($trimmed, 'Attachment:')) {
-        $skipAttachmentUrl = FALSE;
-        continue;
-      }
-
-      if (str_starts_with($trimmed, 'Open attachment:')) {
-        $skipAttachmentUrl = TRUE;
-        continue;
-      }
-
-      if ($skipAttachmentUrl && preg_match('/^https?:\/\//i', $trimmed)) {
-        $skipAttachmentUrl = FALSE;
-        continue;
-      }
-
-      $skipAttachmentUrl = FALSE;
-      $sanitizedLines[] = $line;
-    }
-
-    $result = trim(implode("\n", $sanitizedLines));
-
-    return $result === '' ? $body : $result;
-  }
-
-  /**
    * Resolves display label for a thread message sender.
    */
   private function resolveMessageSenderName($message, array &$senderNamesByUid): string {
