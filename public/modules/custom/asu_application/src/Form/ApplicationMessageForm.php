@@ -194,8 +194,10 @@ final class ApplicationMessageForm extends FormBase {
         );
       $salesThreadUrl = $this->getSalesThreadUrl();
       $senderName = $this->resolveSenderName();
+      $mailBody = $this->sanitizeBodyForNotification($body);
       $lines = [
         (string) $this->t('You have received a new message in the application service.', [], ['langcode' => $recipientLangcode]),
+        (string) $this->t('This is an automated message. Please do not reply to this email.', [], ['langcode' => $recipientLangcode]),
         '',
         (string) $this->t('Project: @project', ['@project' => $projectLabel !== '' ? $projectLabel : '-'], ['langcode' => $recipientLangcode]),
         (string) $this->t('Application ID: @id', ['@id' => (string) $this->application->id()], ['langcode' => $recipientLangcode]),
@@ -206,7 +208,7 @@ final class ApplicationMessageForm extends FormBase {
               '',
               (string) $this->t('Message content:', [], ['langcode' => $recipientLangcode]),
               '',
-              $body,
+              $mailBody,
               '',
             ]
         );
@@ -214,12 +216,6 @@ final class ApplicationMessageForm extends FormBase {
       if ($salesThreadUrl !== '') {
         $lines[] = (string) $this->t('Open chat: @url', ['@url' => $salesThreadUrl], ['langcode' => $recipientLangcode]);
       }
-
-      $lines = array_merge(
-            $lines, [
-              (string) $this->t('This is an automated message. Please do not reply to this email.', [], ['langcode' => $recipientLangcode]),
-            ]
-        );
 
       $this->mailManager->mail(
             'asu_application', 'application_message_notification', $recipientMail, $recipientLangcode, [
@@ -271,7 +267,46 @@ final class ApplicationMessageForm extends FormBase {
       return '';
     }
 
-    return $this->buildAbsoluteUrl('/application/' . $this->application->id() . '/messages');
+    return $this->buildAbsoluteUrl('/user/register?destination=' . rawurlencode('/application/' . $this->application->id() . '/messages'));
+  }
+
+  /**
+   * Removes attachment helper lines from email body text.
+   */
+  private function sanitizeBodyForNotification(string $body): string {
+    $rawLines = preg_split('/\R/u', $body) ?: [];
+    $sanitizedLines = [];
+    $skipAttachmentUrl = FALSE;
+
+    foreach ($rawLines as $line) {
+      $trimmed = trim($line);
+      if ($trimmed === '') {
+        $sanitizedLines[] = '';
+        continue;
+      }
+
+      if (str_starts_with($trimmed, 'Attachment:')) {
+        $skipAttachmentUrl = FALSE;
+        continue;
+      }
+
+      if (str_starts_with($trimmed, 'Open attachment:')) {
+        $skipAttachmentUrl = TRUE;
+        continue;
+      }
+
+      if ($skipAttachmentUrl && preg_match('/^https?:\/\//i', $trimmed)) {
+        $skipAttachmentUrl = FALSE;
+        continue;
+      }
+
+      $skipAttachmentUrl = FALSE;
+      $sanitizedLines[] = $line;
+    }
+
+    $result = trim(implode("\n", $sanitizedLines));
+
+    return $result === '' ? $body : $result;
   }
 
   /**

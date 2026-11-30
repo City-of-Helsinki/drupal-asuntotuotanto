@@ -15,6 +15,7 @@ use Drupal\asu_api\Api\BackendApi\Request\CreateUserRequest;
 use Drupal\asu_api\Api\BackendApi\Request\SalesCreateApplicationRequest;
 use Drupal\asu_api\ErrorCodeService;
 use Drupal\asu_api\Exception\IllegalApplicationException;
+use Drupal\asu_application\ApplicationMessageManager;
 use Drupal\asu_application\Event\ApplicationEvent;
 use Drupal\asu_application\Event\SalesApplicationEvent;
 use Psr\Log\LoggerInterface;
@@ -77,6 +78,13 @@ class ApplicationSubscriber implements EventSubscriberInterface {
   protected $timeService;
 
   /**
+   * Message manager.
+   *
+   * @var \Drupal\asu_application\ApplicationMessageManager
+   */
+  private ApplicationMessageManager $messageManager;
+
+  /**
    * Constructor.
    *
    * @param \Psr\Log\LoggerInterface $logger
@@ -93,6 +101,8 @@ class ApplicationSubscriber implements EventSubscriberInterface {
    *   Language manager.
    * @param \Drupal\Component\Datetime\TimeInterface $time_service
    *   The datetime.time service.
+   * @param \Drupal\asu_application\ApplicationMessageManager $message_manager
+   *   Application message manager.
    */
   public function __construct(
     LoggerInterface $logger,
@@ -102,6 +112,7 @@ class ApplicationSubscriber implements EventSubscriberInterface {
     ErrorCodeService $error_code_service,
     LanguageManager $languageManager,
     TimeInterface $time_service,
+    ApplicationMessageManager $message_manager,
   ) {
     $this->logger = $logger;
     $this->backendApi = $backendApi;
@@ -110,6 +121,7 @@ class ApplicationSubscriber implements EventSubscriberInterface {
     $this->errorCodeService = $error_code_service;
     $this->languageManager = $languageManager;
     $this->timeService = $time_service;
+    $this->messageManager = $message_manager;
   }
 
   /**
@@ -165,11 +177,12 @@ class ApplicationSubscriber implements EventSubscriberInterface {
       $application->save();
 
       try {
-        /** @var \Drupal\user\UserInterface|null $owner */
-        $owner = $application->getOwner();
-        $to = $owner ? $owner->getEmail() : NULL;
-
-        if ($to) {
+        $recipients = $this->messageManager->resolveCustomerRecipients(
+          $application,
+          $this->extractCoApplicantEmail($application),
+          $this->extractMainApplicantEmail($application),
+        );
+        if ($recipients !== []) {
           $project_name = '';
           if ($application->hasField('project') && ($proj = $application->get('project')->entity)) {
             $project_name = $proj->label();
@@ -190,8 +203,7 @@ class ApplicationSubscriber implements EventSubscriberInterface {
           /** @var \Drupal\Core\Mail\MailManagerInterface $mailManager */
           // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
           $mailManager = \Drupal::service('plugin.manager.mail');
-          // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
-          $langcode = \Drupal::languageManager()->getDefaultLanguage()->getId();
+          $defaultLangcode = $this->languageManager->getDefaultLanguage()->getId();
 
           $params = [];
           $params['subject'] = $this->t('Kiitos hakemuksestasi / Thank you for your application');
@@ -217,33 +229,45 @@ class ApplicationSubscriber implements EventSubscriberInterface {
             $this->t('This is an automated message – please do not reply to this email.'),
           ];
 
-          $result = $mailManager->mail('asu_application', 'application_submission', $to, $langcode, $params, NULL, TRUE);
+          foreach ($recipients as $recipient) {
+            $to = trim((string) ($recipient['mail'] ?? ''));
+            if ($to === '') {
+              continue;
+            }
 
-          if (!empty($result['result'])) {
-            // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
-            \Drupal::logger('asu_application')->notice(
-              'Confirmation email sent for application @id to @to (lang: @lang). Subject: @subject. Project: @project.',
-              [
-                '@id' => $application->id(),
-                '@to' => $to,
-                '@lang' => $langcode,
-                '@subject' => $params['subject'],
-                '@project' => $project_name,
-              ]
-            );
-          }
-          else {
-            // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
-            \Drupal::logger('asu_application')->warning(
-              'Confirmation email FAILED (no exception) for application @id to @to (lang: @lang). Subject: @subject. Project: @project.',
-              [
-                '@id' => $application->id(),
-                '@to' => $to,
-                '@lang' => $langcode,
-                '@subject' => $params['subject'],
-                '@project' => $project_name,
-              ]
-            );
+            $langcode = trim((string) ($recipient['langcode'] ?? ''));
+            if ($langcode === '') {
+              $langcode = $defaultLangcode;
+            }
+
+            $result = $mailManager->mail('asu_application', 'application_submission', $to, $langcode, $params, NULL, TRUE);
+
+            if (!empty($result['result'])) {
+              // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
+              \Drupal::logger('asu_application')->notice(
+                'Confirmation email sent for application @id to @to (lang: @lang). Subject: @subject. Project: @project.',
+                [
+                  '@id' => $application->id(),
+                  '@to' => $to,
+                  '@lang' => $langcode,
+                  '@subject' => $params['subject'],
+                  '@project' => $project_name,
+                ]
+              );
+            }
+            else {
+              // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
+              \Drupal::logger('asu_application')->warning(
+                'Confirmation email FAILED (no exception) for application @id to @to (lang: @lang). Subject: @subject. Project: @project.',
+                [
+                  '@id' => $application->id(),
+                  '@to' => $to,
+                  '@lang' => $langcode,
+                  '@subject' => $params['subject'],
+                  '@project' => $project_name,
+                ]
+              );
+            }
           }
 
         }
@@ -305,6 +329,30 @@ class ApplicationSubscriber implements EventSubscriberInterface {
       $this->messenger()->addError($this->t('Unfortunately we were unable to handle your application.'));
       $this->queue->createItem($application->id());
     }
+  }
+
+  /**
+   * Extract main applicant email from application field data.
+   */
+  private function extractMainApplicantEmail($application): string {
+    if (!$application->hasField('main_applicant') || $application->get('main_applicant')->isEmpty()) {
+      return '';
+    }
+
+    $values = (array) ($application->get('main_applicant')->first()?->getValue() ?? []);
+    return trim((string) ($values['email'] ?? ''));
+  }
+
+  /**
+   * Extract co-applicant email from application field data.
+   */
+  private function extractCoApplicantEmail($application): string {
+    if (!$application->hasField('applicant') || $application->get('applicant')->isEmpty()) {
+      return '';
+    }
+
+    $values = (array) ($application->get('applicant')->first()?->getValue() ?? []);
+    return trim((string) ($values['email'] ?? ''));
   }
 
   /**
