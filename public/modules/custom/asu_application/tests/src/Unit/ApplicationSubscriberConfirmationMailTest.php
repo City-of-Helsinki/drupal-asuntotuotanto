@@ -5,10 +5,13 @@ namespace Drupal\Tests\asu_application\Unit;
 use Drupal\asu_api\Api\BackendApi\BackendApi;
 use Drupal\asu_api\Api\BackendApi\Response\CreateApplicationResponse;
 use Drupal\asu_api\ErrorCodeService;
+use Drupal\asu_application\ApplicationMessageManager;
 use Drupal\asu_application\Entity\Application;
 use Drupal\asu_application\Event\ApplicationEvent;
 use Drupal\asu_application\EventSubscriber\ApplicationSubscriber;
 use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\Schema;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -20,8 +23,10 @@ use Drupal\Core\Mail\MailManagerInterface;
 use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\Core\Queue\QueueFactory;
 use Drupal\Core\Queue\QueueInterface;
+use Drupal\Core\State\StateInterface;
 use Drupal\node\NodeInterface;
 use Drupal\Tests\UnitTestCase;
+use Drupal\user\UserDataInterface;
 use Drupal\user\UserInterface;
 use Psr\Log\LoggerInterface;
 
@@ -132,6 +137,20 @@ final class ApplicationSubscriberConfirmationMailTest extends UnitTestCase {
     $time = $this->createMock(TimeInterface::class);
     $time->method('getRequestTime')->willReturn(1700000000);
 
+    $schema = $this->createMock(Schema::class);
+    $schema->method('tableExists')->willReturn(FALSE);
+
+    $database = $this->createMock(Connection::class);
+    $database->method('schema')->willReturn($schema);
+
+    $applicationMessageManager = new ApplicationMessageManager(
+      $entityTypeManager,
+      $this->createMock(UserDataInterface::class),
+      $this->createMock(StateInterface::class),
+      $database,
+      $time,
+    );
+
     $subscriber = new ApplicationSubscriber(
       $this->createMock(LoggerInterface::class),
       $backendApi,
@@ -140,6 +159,7 @@ final class ApplicationSubscriberConfirmationMailTest extends UnitTestCase {
       $this->createMock(ErrorCodeService::class),
       $languageManager,
       $time,
+      $applicationMessageManager,
     );
     $subscriber->setStringTranslation($this->getStringTranslationStub());
 

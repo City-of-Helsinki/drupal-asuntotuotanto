@@ -191,11 +191,14 @@ final class ApplicationMessageManager {
 
     if (array_key_exists('co_applicant_email', $mappingRow)) {
       $storedEmail = (string) ($mappingRow['co_applicant_email'] ?? '');
-      $this->appendEmailRecipient($recipients, $storedEmail);
-
-      if (trim($storedEmail) === '') {
+      if (filter_var($fallbackCoApplicantEmail, FILTER_VALIDATE_EMAIL)) {
         $this->appendEmailRecipient($recipients, $fallbackCoApplicantEmail);
-        $this->persistCoApplicantEmail((int) $application->id(), $fallbackCoApplicantEmail);
+        if (trim($storedEmail) === '') {
+          $this->persistCoApplicantEmail((int) $application->id(), $fallbackCoApplicantEmail);
+        }
+      }
+      else {
+        $this->appendEmailRecipient($recipients, $storedEmail);
       }
 
       // When explicit co-applicant email storage is available, avoid
@@ -253,10 +256,9 @@ final class ApplicationMessageManager {
       return [];
     }
 
-    $ownerEmail = trim((string) $owner->getEmail());
-    if ($ownerEmail === '' && filter_var($fallbackEmail, FILTER_VALIDATE_EMAIL)) {
-      $ownerEmail = $fallbackEmail;
-    }
+    $ownerEmail = filter_var($fallbackEmail, FILTER_VALIDATE_EMAIL)
+      ? $fallbackEmail
+      : trim((string) $owner->getEmail());
 
     if ($ownerEmail === '') {
       return [];
