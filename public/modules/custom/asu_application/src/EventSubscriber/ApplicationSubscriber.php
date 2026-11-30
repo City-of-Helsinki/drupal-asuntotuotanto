@@ -296,62 +296,89 @@ class ApplicationSubscriber implements EventSubscriberInterface {
    * Build parameter payload for application submission emails.
    */
   private function buildSubmissionMailParams(string $projectName): array {
-    return [
-      'subject' => $this->t('Kiitos hakemuksestasi / Thank you for your application'),
-      'message_lines' => [
-        // FI.
-        $this->t('Kiitos - olemme vastaanottaneet hakemuksesi kohteeseemme @project_name.', ['@project_name' => $projectName]),
-        '',
-        $this->t('Hakemuksesi on voimassa koko rakennusajan.'),
-        '',
-        $this->t('Arvonnan / huoneistojaon jälkeen voit tarkastaa oman sijoituksesi kirjautumalla kotisivuillemme:'),
-        'asuntotuotanto.hel.fi.',
+    $messageLines = array_merge(
+      $this->buildSubmissionMailSection('fi', $projectName),
+      [
         '',
         '------------------------------------------------------------',
         '',
-        // EN.
-        $this->t('Thank you - we have received your application for @project_name.', ['@project_name' => $projectName]),
-        '',
-        $this->t('Your application will remain valid throughout the construction period.'),
-        '',
-        $this->t('After the lottery / apartment distribution, you can check your position by logging into our website:'),
-        'asuntotuotanto.hel.fi.',
+      ],
+      $this->buildSubmissionMailSection('en', $projectName),
+      [
         '',
         $this->t('This is an automated message – please do not reply to this email.'),
       ],
+    );
+
+    return [
+      'subject' => $this->t('Kiitos hakemuksestasi / Thank you for your application'),
+      'message_lines' => $messageLines,
+    ];
+  }
+
+  /**
+   * Build language-specific section for submission confirmation emails.
+   */
+  private function buildSubmissionMailSection(string $language, string $projectName): array {
+    $isFinnish = $language === 'fi';
+
+    return [
+      $isFinnish
+        ? $this->t('Kiitos - olemme vastaanottaneet hakemuksesi kohteeseemme @project_name.', ['@project_name' => $projectName])
+        : $this->t('Thank you - we have received your application for @project_name.', ['@project_name' => $projectName]),
+      '',
+      $isFinnish
+        ? $this->t('Hakemuksesi on voimassa koko rakennusajan.')
+        : $this->t('Your application will remain valid throughout the construction period.'),
+      '',
+      $isFinnish
+        ? $this->t('Arvonnan / huoneistojaon jälkeen voit tarkastaa oman sijoituksesi kirjautumalla kotisivuillemme:')
+        : $this->t('After the lottery / apartment distribution, you can check your position by logging into our website:'),
+      'asuntotuotanto.hel.fi.',
     ];
   }
 
   /**
    * Log mail send result for submission confirmations.
    */
-  private function logSubmissionMailResult(int $applicationId, string $to, string $langcode, string $subject, string $projectName, array $result): void {
+  private function logSubmissionMailResult(
+    int $applicationId,
+    string $to,
+    string $langcode,
+    string $subject,
+    string $projectName,
+    array $result,
+  ): void {
+    $context = [
+      '@id' => $applicationId,
+      '@to' => $to,
+      '@lang' => $langcode,
+      '@subject' => $subject,
+      '@project' => $projectName,
+    ];
+
     if (!empty($result['result'])) {
-      // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
-      \Drupal::logger('asu_application')->notice(
+      $this->logSubmissionMailWithLevel(
+        'notice',
         'Confirmation email sent for application @id to @to (lang: @lang). Subject: @subject. Project: @project.',
-        [
-          '@id' => $applicationId,
-          '@to' => $to,
-          '@lang' => $langcode,
-          '@subject' => $subject,
-          '@project' => $projectName,
-        ]
+        $context,
       );
       return;
     }
 
-    // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
-    \Drupal::logger('asu_application')->warning(
+    $this->logSubmissionMailWithLevel(
+      'warning',
       'Confirmation email FAILED (no exception) for application @id to @to (lang: @lang). Subject: @subject. Project: @project.',
-      [
-        '@id' => $applicationId,
-        '@to' => $to,
-        '@lang' => $langcode,
-        '@subject' => $subject,
-        '@project' => $projectName,
-      ]
+      $context,
     );
+  }
+
+  /**
+   * Write submission confirmation mail log entry with selected level.
+   */
+  private function logSubmissionMailWithLevel(string $level, string $message, array $context): void {
+    // phpcs:ignore DrupalPractice.Objects.GlobalDrupal
+    \Drupal::logger('asu_application')->log($level, $message, $context);
   }
 
   /**
