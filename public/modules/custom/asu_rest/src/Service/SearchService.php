@@ -14,6 +14,10 @@ use Drupal\node\Entity\Node;
  */
 final class SearchService {
 
+  private const ARCHIVED_FILTER_EXCLUDE = 'exclude';
+  private const ARCHIVED_FILTER_INCLUDE_ALL = 'all';
+  private const ARCHIVED_FILTER_ONLY = 'only';
+
   public function __construct(
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly Connection $database,
@@ -88,6 +92,9 @@ final class SearchService {
 
       $projects = array_values($projects);
     }
+
+    $projects = $this->applyArchivedProjectFilter($projects, $params);
+
     $total = count($projects);
     $items = array_slice($projects, $offset, $limit);
 
@@ -377,9 +384,7 @@ final class SearchService {
     $storage = $this->entityTypeManager->getStorage('node');
     $query = $storage->getQuery()->accessCheck(TRUE);
     $query->condition('type', 'project');
-    if (!$this->shouldIncludeArchived($params)) {
-      $query->condition('field_archived', 0);
-    }
+    $this->applyArchivedQueryCondition($query, $params);
     $query->exists('field_apartments');
 
     $projectStatesOfSale = $this->normalizeArrayParam($params['project_state_of_sale'] ?? NULL, TRUE);
@@ -521,9 +526,7 @@ final class SearchService {
       ->accessCheck(TRUE)
       ->condition('type', 'project');
 
-    if (!$this->shouldIncludeArchived($params)) {
-      $query->condition('field_archived', 0);
-    }
+    $this->applyArchivedQueryCondition($query, $params);
 
     $projectUuids = $this->normalizeArrayParam(
       $this->getParam($params, 'project_uuid'),
@@ -780,10 +783,57 @@ final class SearchService {
   }
 
   /**
-   * Whether archived projects should be included in API results.
+   * Apply archived filter conditions to project-level entity queries.
    */
-  private function shouldIncludeArchived(array $params): bool {
-    return $this->normalizeBooleanParam($this->getParam($params, 'include_archived')) === TRUE;
+  private function applyArchivedQueryCondition($query, array $params): void {
+    $mode = $this->getArchivedFilterMode($params);
+    if ($mode === self::ARCHIVED_FILTER_EXCLUDE) {
+      $query->condition('field_archived', 0);
+    }
+    elseif ($mode === self::ARCHIVED_FILTER_ONLY) {
+      $query->condition('field_archived', 1);
+    }
+  }
+
+  /**
+   * Apply archived filter to an already loaded project list.
+   *
+   * @param \Drupal\node\Entity\Node[] $projects
+   *   Projects to filter.
+   *
+   * @return \Drupal\node\Entity\Node[]
+   *   Filtered projects.
+   */
+  private function applyArchivedProjectFilter(array $projects, array $params): array {
+    $mode = $this->getArchivedFilterMode($params);
+    if ($mode === self::ARCHIVED_FILTER_INCLUDE_ALL) {
+      return $projects;
+    }
+
+    $expectedArchived = $mode === self::ARCHIVED_FILTER_ONLY;
+    return array_values(array_filter(
+      $projects,
+      static fn (Node $project) => (bool) ($project->get('field_archived')->value ?? FALSE) === $expectedArchived
+    ));
+  }
+
+  /**
+   * Resolve archived filtering mode for project queries.
+   *
+   * archived_only=true always has priority over include_archived.
+   */
+  private function getArchivedFilterMode(array $params): string {
+    $archivedOnly = $this->normalizeBooleanParam($this->getParam($params, 'archived_only'));
+    if ($archivedOnly === TRUE) {
+      return self::ARCHIVED_FILTER_ONLY;
+    }
+
+    $includeArchived = $this->normalizeBooleanParam($this->getParam($params, 'include_archived'));
+    if ($includeArchived === TRUE) {
+      return self::ARCHIVED_FILTER_INCLUDE_ALL;
+    }
+
+    return self::ARCHIVED_FILTER_EXCLUDE;
   }
 
   /**
