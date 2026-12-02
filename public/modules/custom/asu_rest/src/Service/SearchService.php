@@ -805,6 +805,8 @@ final class SearchService {
    *
    * @param \Drupal\node\Entity\Node[] $projects
    *   Projects to filter.
+   * @param array $params
+   *   Query parameters.
    *
    * @return \Drupal\node\Entity\Node[]
    *   Filtered projects.
