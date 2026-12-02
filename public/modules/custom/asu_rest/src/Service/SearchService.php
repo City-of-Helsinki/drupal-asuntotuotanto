@@ -784,6 +784,11 @@ final class SearchService {
 
   /**
    * Apply archived filter conditions to project-level entity queries.
+   *
+   * @param mixed $query
+   *   Project entity query instance.
+   * @param array $params
+   *   Query parameters.
    */
   private function applyArchivedQueryCondition($query, array $params): void {
     $mode = $this->getArchivedFilterMode($params);
@@ -820,7 +825,10 @@ final class SearchService {
   /**
    * Resolve archived filtering mode for project queries.
    *
-   * archived_only=true always has priority over include_archived.
+   * Archived_only=true always has priority over include_archived.
+   *
+   * @param array $params
+   *   Query parameters.
    */
   private function getArchivedFilterMode(array $params): string {
     $archivedOnly = $this->normalizeBooleanParam($this->getParam($params, 'archived_only'));
