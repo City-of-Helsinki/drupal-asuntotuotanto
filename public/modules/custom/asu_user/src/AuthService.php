@@ -12,6 +12,7 @@ use Drupal\asu_api\Api\BackendApi\BackendApi;
 use Drupal\asu_api\Api\BackendApi\Request\CreateUserRequest;
 use Drupal\samlauth\SamlService;
 use Drupal\samlauth\UserVisibleException;
+use GuzzleHttp\Exception\RequestException;
 use OneLogin\Saml2\Utils as SamlUtils;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
@@ -256,8 +257,16 @@ class AuthService extends SamlService {
       $account->save();
     }
     catch (\Exception $e) {
+      // Message may echo the personal identity code; log class/code only.
       $this->logger->emergency(
-        'Exception while creating user to backend: ' . $e->getMessage()
+        'Exception while creating user to backend: @exception (code @code)@status',
+        [
+          '@exception' => get_class($e),
+          '@code' => $e->getCode(),
+          '@status' => $e instanceof RequestException && $e->getResponse()
+            ? ', HTTP status ' . $e->getResponse()->getStatusCode()
+            : '',
+        ]
       );
     }
 

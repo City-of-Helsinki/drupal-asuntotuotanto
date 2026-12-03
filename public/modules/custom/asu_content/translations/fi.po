@@ -43822,3 +43822,12 @@ msgstr "Tee varaus kohteeseen @project"
 
 msgid "Make a reservation"
 msgstr "Tee varaus"
+
+msgid "Personal identity code"
+msgstr "Henkilötunnus"
+
+msgid "The personal identity code is in the wrong format. Enter the whole personal identity code, for example 131052-308T."
+msgstr "Henkilötunnus on väärässä muodossa. Anna koko henkilötunnus, esimerkiksi 131052-308T."
+
+msgid "The check character of the personal identity code does not match. Check the personal identity code."
+msgstr "Henkilötunnuksen tarkistusmerkki ei täsmää. Tarkista henkilötunnus."

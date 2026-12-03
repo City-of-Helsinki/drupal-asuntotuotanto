@@ -2,6 +2,13 @@ additional-applicant:
   version: 1.x
   js:
     assets/js/additional-applicant.js: {}
+hetu-validation:
+  version: 1.x
+  js:
+    assets/js/hetu-validation.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
 application_submit:
   version: 1.x
   js:

@@ -8,10 +8,10 @@
 declare(strict_types=1);
 
 use Drupal\Core\Field\BaseFieldDefinition;
-use Drupal\Core\Datetime\DrupalDateTime;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Component\Utility\Crypt;
 use Drupal\asu_application\Entity\Application;
+use Drupal\asu_application\Util\PersonalIdentityCode;
 
 /**
  * Implements hook_install().
@@ -416,44 +416,7 @@ function asu_application_update_9016() : void {
  * Build full HETU from stored date of birth and personal id tail.
  */
 function asu_application_build_full_hetu(string $dateOfBirth, string $personalId): ?string {
-  if ($dateOfBirth === '' || $personalId === '') {
-    return NULL;
-  }
-
-  $divider = asu_application_get_personal_id_divider($dateOfBirth);
-  if ($divider === NULL) {
-    return NULL;
-  }
-
-  $date = new DrupalDateTime($dateOfBirth);
-  if ($date->hasErrors()) {
-    return NULL;
-  }
-
-  return $date->format('dmy') . $divider . $personalId;
-}
-
-/**
- * Resolve HETU century divider based on date of birth.
- */
-function asu_application_get_personal_id_divider(string $dateOfBirth): ?string {
-  $date = new DrupalDateTime($dateOfBirth);
-  if ($date->hasErrors()) {
-    return NULL;
-  }
-
-  $year = (int) $date->format('Y');
-  if ($year >= 1800 && $year <= 1899) {
-    return '+';
-  }
-  if ($year >= 1900 && $year <= 1999) {
-    return '-';
-  }
-  if ($year >= 2000 && $year <= 2099) {
-    return 'A';
-  }
-
-  return NULL;
+  return PersonalIdentityCode::join($dateOfBirth, $personalId);
 }
 
 /**

@@ -5,6 +5,8 @@ services:
     image: "${DRUPAL_IMAGE}"
     volumes:
       - .:/app:delegated
+      # drupal-web images built since 2026-10 serve from /var/www/html/public.
+      - .:/var/www/html:delegated
       - ssh:/tmp/druid_ssh-agent:ro
     environment:
       APP_ENV: "${APP_ENV:-dev}"

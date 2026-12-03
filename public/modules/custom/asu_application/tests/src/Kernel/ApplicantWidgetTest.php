@@ -169,6 +169,79 @@ final class ApplicantWidgetTest extends KernelTestBase {
   }
 
   /**
+   * Stored additional applicant values are shown as one optional HETU field.
+   *
+   * - applicant stores date_of_birth + personal_id (marker + tail).
+   * - Widget renders national_identification_number with the joined code.
+   * - Field is not #required: the additional applicant is optional.
+   * - The separate date_of_birth and personal_id inputs are not rendered.
+   */
+  public function testRendersSingleHetuFieldFromStoredValues(): void {
+    $owner = $this->createUserWithRoles(['customer'], 'owner-co-hetu');
+    $this->container->get('current_user')->setAccount($owner);
+
+    $application = $this->createHitasApplication($owner, [
+      'applicant' => [
+        [
+          'first_name' => 'Lisa',
+          'last_name' => 'Hakija',
+          'date_of_birth' => '2005-04-03',
+          'personal_id' => 'A140Y',
+        ],
+      ],
+    ]);
+    $this->backendApi->expects($this->never())->method('send');
+
+    $element = $this->buildWidgetElement($application);
+
+    $hetu = $element['national_identification_number'];
+    $this->assertSame('textfield', $hetu['#type']);
+    $this->assertSame('030405A140Y', $hetu['#default_value']);
+    $this->assertFalse($hetu['#required']);
+    $this->assertSame(11, $hetu['#maxlength']);
+    $this->assertArrayNotHasKey('date_of_birth', $element);
+    $this->assertArrayNotHasKey('personal_id', $element);
+  }
+
+  /**
+   * Legacy four character tails are joined with the marker from the date.
+   */
+  public function testRendersHetuFromLegacyFourCharacterTail(): void {
+    $owner = $this->createUserWithRoles(['customer'], 'owner-co-legacy');
+    $this->container->get('current_user')->setAccount($owner);
+
+    $application = $this->createHitasApplication($owner, [
+      'applicant' => [
+        [
+          'first_name' => 'Legacy',
+          'last_name' => 'Hakija',
+          'date_of_birth' => '1988-03-03',
+          'personal_id' => '4320',
+        ],
+      ],
+    ]);
+    $this->backendApi->expects($this->never())->method('send');
+
+    $element = $this->buildWidgetElement($application);
+
+    $this->assertSame('030388-4320', $element['national_identification_number']['#default_value']);
+  }
+
+  /**
+   * Without an additional applicant the HETU field starts empty.
+   */
+  public function testHetuFieldIsEmptyWithoutAdditionalApplicant(): void {
+    $owner = $this->createUserWithRoles(['customer'], 'owner-co-none');
+    $this->container->get('current_user')->setAccount($owner);
+    $application = $this->createHitasApplication($owner);
+    $this->backendApi->expects($this->never())->method('send');
+
+    $element = $this->buildWidgetElement($application);
+
+    $this->assertSame('', $element['national_identification_number']['#default_value']);
+  }
+
+  /**
    * Build applicant widget form element.
    *
    * @param \Drupal\asu_application\Entity\Application $application
