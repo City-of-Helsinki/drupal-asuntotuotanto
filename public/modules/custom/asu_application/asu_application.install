@@ -311,7 +311,7 @@ function asu_application_update_9014() : void {
 
   foreach ($rows as $row) {
     $personalId = strtoupper(trim((string) $row->applicant__personal_id));
-    $fullHetu = asu_application_build_full_hetu((string) $row->applicant__date_of_birth, $personalId);
+    $fullHetu = PersonalIdentityCode::join((string) $row->applicant__date_of_birth, $personalId);
 
     if ($fullHetu === NULL) {
       $skipped++;
@@ -410,13 +410,6 @@ function asu_application_update_9016() : void {
       ->condition('application_id', $applicationId)
       ->execute();
   }
-}
-
-/**
- * Build full HETU from stored date of birth and personal id tail.
- */
-function asu_application_build_full_hetu(string $dateOfBirth, string $personalId): ?string {
-  return PersonalIdentityCode::join($dateOfBirth, $personalId);
 }
 
 /**

@@ -13,6 +13,7 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Messenger\MessengerTrait;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
+use Drupal\asu_api\Helper\ExceptionHelper;
 use Drupal\asu_application\Entity\Application;
 use Drupal\asu_application\Event\ApplicationEvent;
 use Drupal\asu_application\Event\SalesApplicationEvent;
@@ -22,7 +23,6 @@ use Drupal\asu_application\Service\SoldApartmentApplicationPolicy;
 use Drupal\asu_application\Util\PersonalIdentityCode;
 use Drupal\asu_content\Entity\Apartment;
 use Drupal\asu_content\Entity\Project;
-use GuzzleHttp\Exception\RequestException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -574,14 +574,16 @@ HTML;
         continue;
       }
 
+      // Full element path: unique per applicant and marks the input invalid.
+      $name = $slot . '][0][' . $field;
       if (empty($value) || $value == '-' || strlen($value) < 2) {
         $title = (string) $form[$slot]['widget'][0][$field]['#title'];
-        $form_state->setErrorByName($field, $this->emptyFieldMessage($title, $additional));
+        $form_state->setErrorByName($name, $this->emptyFieldMessage($title, $additional));
       }
 
       if ($field == 'postal_code' && (!is_numeric($value) || strlen($value) != 5)) {
         $args = ['@field' => (string) $form[$slot]['widget'][0][$field]['#title']];
-        $form_state->setErrorByName($field, $additional
+        $form_state->setErrorByName($name, $additional
           ? $this->t('Check additional applicant @field', $args)
           : $this->t('Check @field', $args));
       }
@@ -687,7 +689,7 @@ HTML;
       catch (\Exception $e) {
         \Drupal::logger('asu_application')->error(
           'Application Delete error: @error',
-          ['@error' => $this->describeException($e)]
+          ['@error' => ExceptionHelper::describe($e)]
         );
       }
     }
@@ -708,26 +710,6 @@ HTML;
         }
       }
     }
-  }
-
-  /**
-   * Describes an exception for logs without its message.
-   *
-   * Backend error messages may echo applicant data such as the personal
-   * identity code, so only class, code and HTTP status are returned.
-   *
-   * @param \Throwable $e
-   *   The exception.
-   *
-   * @return string
-   *   Exception class, code and HTTP status when available.
-   */
-  private function describeException(\Throwable $e): string {
-    $description = sprintf('%s (code %s)', get_class($e), $e->getCode());
-    if ($e instanceof RequestException && $e->getResponse()) {
-      $description .= sprintf(', HTTP status %s', $e->getResponse()->getStatusCode());
-    }
-    return $description;
   }
 
   /**
@@ -1192,6 +1174,10 @@ HTML;
       $parts = ['date_of_birth' => '', 'personal_id' => ''];
     }
     else {
+      if (trim($hetu) !== '') {
+        // Only drafts get here: final submit validation rejects invalid codes.
+        $this->messenger()->addWarning($this->t('The personal identity code was not saved because it is invalid. Check the personal identity code before submitting the application.'));
+      }
       $stored = $this->entity->get($fieldName)->first()?->getValue() ?? [];
       $parts = [
         'date_of_birth' => $stored['date_of_birth'] ?? '',

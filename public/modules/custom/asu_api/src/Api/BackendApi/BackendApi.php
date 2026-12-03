@@ -10,6 +10,7 @@ use Drupal\asu_api\Api\Request;
 use Drupal\asu_api\Api\Response;
 use Drupal\asu_api\Exception\IllegalApplicationException;
 use Drupal\asu_api\Helper\AuthenticationHelper;
+use Drupal\asu_api\Helper\ExceptionHelper;
 use Drupal\asu_api\Helper\RequestHelper;
 use Drupal\user\UserInterface;
 use GuzzleHttp\Client;
@@ -289,7 +290,7 @@ class BackendApi {
   }
 
   /**
-   * Log a request error without the exception message or response body.
+   * Log a request error with response field names but no values or message.
    *
    * Guzzle copies the response body into the message and the backend may
    * echo applicant data (e.g. personal identity code) in it.
@@ -300,10 +301,11 @@ class BackendApi {
    *   The request.
    */
   private function logError(RequestException $e, Request $request): void {
-    $this->logger->emergency('Error @status: @request @path', [
+    $this->logger->emergency('Error @status: @request @path, error fields: @fields', [
       '@status' => $e->getResponse()?->getStatusCode() ?? $e->getCode(),
       '@request' => get_class($request),
       '@path' => $request->getPath(),
+      '@fields' => ExceptionHelper::errorFields($e) ?: '-',
     ]);
   }
 

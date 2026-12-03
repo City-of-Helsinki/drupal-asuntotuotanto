@@ -43834,3 +43834,6 @@ msgstr "Henkilötunnuksen tarkistusmerkki ei täsmää. Tarkista henkilötunnus.
 
 msgid "The application could not be sent to the backend. Try again later."
 msgstr "Hakemusta ei voitu lähettää taustajärjestelmään. Yritä myöhemmin uudelleen."
+
+msgid "The personal identity code was not saved because it is invalid. Check the personal identity code before submitting the application."
+msgstr "Henkilötunnusta ei tallennettu, koska se on virheellinen. Tarkista henkilötunnus ennen hakemuksen lähettämistä."
