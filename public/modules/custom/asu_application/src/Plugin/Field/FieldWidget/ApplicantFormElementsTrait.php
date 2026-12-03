@@ -2,6 +2,8 @@
 
 namespace Drupal\asu_application\Plugin\Field\FieldWidget;
 
+use Drupal\asu_application\Util\PersonalIdentityCode;
+
 /**
  * Shared applicant contact form elements for main/additional applicant widgets.
  */
@@ -17,7 +19,6 @@ trait ApplicantFormElementsTrait {
     return [
       'first_name' => NULL,
       'last_name' => NULL,
-      'date_of_birth' => NULL,
       'street_address' => NULL,
       'postal_code' => NULL,
       'city' => NULL,
@@ -38,7 +39,6 @@ trait ApplicantFormElementsTrait {
    * @param array $options
    *   Widget options:
    *   - required (bool): whether fields are required.
-   *   - personal_id_length (int): min/max length for personal id.
    *   - empty_default (mixed): fallback when both stored and profile are empty.
    *
    * @return array
@@ -51,7 +51,6 @@ trait ApplicantFormElementsTrait {
     array $options = [],
   ): array {
     $required = !empty($options['required']);
-    $personalIdLength = (int) ($options['personal_id_length'] ?? 4);
     $emptyDefault = array_key_exists('empty_default', $options)
       ? $options['empty_default']
       : '';
@@ -73,20 +72,20 @@ trait ApplicantFormElementsTrait {
         'maxlength' => 50,
         'size' => 100,
       ],
-      'date_of_birth' => [
-        'type' => 'date',
-        'title' => $this->t('Date of birth'),
-        'stored' => 'date_of_birth',
-        'profile' => 'date_of_birth',
-        'size' => 30,
-      ],
-      'personal_id' => [
+      // Not prefilled from the profile: it lacks the full identity code.
+      'national_identification_number' => [
         'type' => 'textfield',
-        'title' => $this->t('Personal id'),
-        'description' => $this->t('last 4 characters'),
-        'minlength' => $personalIdLength,
-        'maxlength' => $personalIdLength,
-        'default' => $this->personalIdDefault($storedValues, $emptyDefault),
+        'title' => $this->t('Personal identity code'),
+        'maxlength' => 11,
+        'size' => 20,
+        'default' => PersonalIdentityCode::join(
+          $storedValues['date_of_birth'] ?? NULL,
+          $storedValues['personal_id'] ?? NULL
+        ) ?? $emptyDefault,
+        'attributes' => [
+          'autocomplete' => 'off',
+          'data-hetu-input' => 'true',
+        ],
       ],
       'address' => [
         'type' => 'textfield',
@@ -146,7 +145,7 @@ trait ApplicantFormElementsTrait {
           $emptyDefault
         );
       }
-      foreach (['description', 'maxlength', 'minlength', 'size'] as $property) {
+      foreach (['description', 'maxlength', 'minlength', 'size', 'attributes'] as $property) {
         if (isset($definition[$property]) && $definition[$property] !== NULL) {
           $field['#' . $property] = $definition[$property];
         }
@@ -155,24 +154,6 @@ trait ApplicantFormElementsTrait {
     }
 
     return $element;
-  }
-
-  /**
-   * Default value for the personal id (last 4 characters) field.
-   *
-   * @param array $storedValues
-   *   Values already stored on the field item.
-   * @param mixed $emptyDefault
-   *   Fallback when personal id is not stored.
-   *
-   * @return mixed
-   *   Personal id default for the form element.
-   */
-  protected function personalIdDefault(array $storedValues, $emptyDefault) {
-    if (!empty($storedValues['personal_id'])) {
-      return substr($storedValues['personal_id'], -4);
-    }
-    return $emptyDefault ?? '';
   }
 
   /**

@@ -10,6 +10,7 @@ use Drupal\asu_api\Api\Request;
 use Drupal\asu_api\Api\Response;
 use Drupal\asu_api\Exception\IllegalApplicationException;
 use Drupal\asu_api\Helper\AuthenticationHelper;
+use Drupal\asu_api\Helper\ExceptionHelper;
 use Drupal\asu_api\Helper\RequestHelper;
 use Drupal\user\UserInterface;
 use GuzzleHttp\Client;
@@ -127,10 +128,15 @@ class BackendApi {
       $this->handleRequestError($e, $request);
     }
     catch (\Exception $e) {
-      // Log non-RequestException errors and re-throw.
+      // Message may embed response data with applicant details; log class only.
       $this->logger->error(
-        sprintf('Unexpected error in API request: %s', $e->getMessage()),
-        ['exception' => $e, 'request' => get_class($request)]
+        'Unexpected error in API request: @exception (code @code): @request @path',
+        [
+          '@exception' => get_class($e),
+          '@code' => $e->getCode(),
+          '@request' => get_class($request),
+          '@path' => $request->getPath(),
+        ]
       );
       throw $e;
     }
@@ -284,7 +290,10 @@ class BackendApi {
   }
 
   /**
-   * Write to log.
+   * Log a request error with response field names but no values or message.
+   *
+   * Guzzle copies the response body into the message and the backend may
+   * echo applicant data (e.g. personal identity code) in it.
    *
    * @param \GuzzleHttp\Exception\RequestException $e
    *   The exception.
@@ -292,18 +301,16 @@ class BackendApi {
    *   The request.
    */
   private function logError(RequestException $e, Request $request): void {
-    $httpCode = $e->getCode();
-    $this->logger->emergency(
-      sprintf(
-        'Error %s: %s: %s',
-        $httpCode,
-        get_class($request),
-        $e->getMessage()
-      ));
+    $this->logger->emergency('Error @status: @request @path, error fields: @fields', [
+      '@status' => $e->getResponse()?->getStatusCode() ?? $e->getCode(),
+      '@request' => get_class($request),
+      '@path' => $request->getPath(),
+      '@fields' => ExceptionHelper::errorFields($e) ?: '-',
+    ]);
   }
 
   /**
-   * Handle connection exception.
+   * Log a connection error (class and path only) and rethrow it.
    *
    * @param \GuzzleHttp\Exception\ConnectException $e
    *   The exception.
@@ -311,12 +318,11 @@ class BackendApi {
    *   The request.
    */
   private function handleConnectionException(ConnectException $e, Request $request): void {
-    $this->logger->emergency(
-      sprintf(
-        'Error with connection: %s. %s',
-        get_class($request),
-        $e->getMessage()
-      ));
+    $this->logger->emergency('Error with connection: @exception: @request @path', [
+      '@exception' => get_class($e),
+      '@request' => get_class($request),
+      '@path' => $request->getPath(),
+    ]);
     throw $e;
   }
 

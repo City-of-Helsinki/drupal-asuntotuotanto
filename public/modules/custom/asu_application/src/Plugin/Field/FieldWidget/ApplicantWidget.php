@@ -72,6 +72,7 @@ class ApplicantWidget extends WidgetBase implements ContainerFactoryPluginInterf
    */
   public function formElement(FieldItemListInterface $items, $delta, array $element, array &$form, FormStateInterface $form_state) {
     $form['#attached']['library'][] = 'asu_application/additional-applicant';
+    $form['#attached']['library'][] = 'asu_application/hetu-validation';
 
     $userInformation = $this->emptyUserInformation();
     $storedValues = $items->getValue()[$delta] ?? [];
@@ -133,7 +134,6 @@ class ApplicantWidget extends WidgetBase implements ContainerFactoryPluginInterf
       $userInformation,
       [
         'required' => FALSE,
-        'personal_id_length' => 4,
         'empty_default' => '',
       ]
     );

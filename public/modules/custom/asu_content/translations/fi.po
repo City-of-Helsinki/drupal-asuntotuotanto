@@ -43822,3 +43822,18 @@ msgstr "Tee varaus kohteeseen @project"
 
 msgid "Make a reservation"
 msgstr "Tee varaus"
+
+msgid "Personal identity code"
+msgstr "Henkilötunnus"
+
+msgid "The personal identity code is in the wrong format. Enter the whole personal identity code, for example 131052-308T."
+msgstr "Henkilötunnus on väärässä muodossa. Anna koko henkilötunnus, esimerkiksi 131052-308T."
+
+msgid "The check character of the personal identity code does not match. Check the personal identity code."
+msgstr "Henkilötunnuksen tarkistusmerkki ei täsmää. Tarkista henkilötunnus."
+
+msgid "The application could not be sent to the backend. Try again later."
+msgstr "Hakemusta ei voitu lähettää taustajärjestelmään. Yritä myöhemmin uudelleen."
+
+msgid "The personal identity code was not saved because it is invalid. Check the personal identity code before submitting the application."
+msgstr "Henkilötunnusta ei tallennettu, koska se on virheellinen. Tarkista henkilötunnus ennen hakemuksen lähettämistä."

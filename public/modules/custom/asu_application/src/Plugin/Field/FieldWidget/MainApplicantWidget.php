@@ -64,6 +64,8 @@ class MainApplicantWidget extends WidgetBase {
    * {@inheritdoc}
    */
   public function formElement(FieldItemListInterface $items, $delta, array $element, array &$form, FormStateInterface $form_state) {
+    $form['#attached']['library'][] = 'asu_application/hetu-validation';
+
     $account = $this->resolveMainApplicantAccount($items);
     $userInformation = $this->emptyUserInformation();
 
@@ -93,7 +95,6 @@ class MainApplicantWidget extends WidgetBase {
       $userInformation,
       [
         'required' => TRUE,
-        'personal_id_length' => 5,
         'empty_default' => NULL,
       ]
     );
