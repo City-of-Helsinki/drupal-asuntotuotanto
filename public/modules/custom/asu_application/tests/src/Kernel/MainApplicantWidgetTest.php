@@ -68,7 +68,6 @@ final class MainApplicantWidgetTest extends KernelTestBase {
 
     $this->assertSame('Maija', $element['first_name']['#default_value']);
     $this->assertSame('Meikalainen', $element['last_name']['#default_value']);
-    $this->assertSame('1990-01-15', $element['date_of_birth']['#default_value']);
     $this->assertSame('Testikatu 1', $element['address']['#default_value']);
     $this->assertSame('00100', $element['postal_code']['#default_value']);
     $this->assertSame('Helsinki', $element['city']['#default_value']);
@@ -192,6 +191,83 @@ final class MainApplicantWidgetTest extends KernelTestBase {
     $this->assertNull($element['first_name']['#default_value']);
     $this->assertNull($element['last_name']['#default_value']);
     $this->assertNull($element['email']['#default_value']);
+  }
+
+  /**
+   * Stored date of birth and tail are shown as one required HETU field.
+   *
+   * - main_applicant stores date_of_birth + personal_id (marker + tail).
+   * - Widget renders national_identification_number with the joined code.
+   * - The separate date_of_birth and personal_id inputs are not rendered.
+   */
+  public function testRendersSingleHetuFieldFromStoredValues(): void {
+    $owner = $this->createUserWithRoles(['customer'], 'owner-hetu');
+    $this->container->get('current_user')->setAccount($owner);
+
+    $application = $this->createHitasApplication($owner, [
+      'main_applicant' => [
+        [
+          'first_name' => 'Stored',
+          'last_name' => 'Name',
+          'date_of_birth' => '1985-05-05',
+          'personal_id' => '-1235',
+        ],
+      ],
+    ]);
+    $this->expectBackendUserInformation($this->sampleUserInformation('Backend', 'Profile'));
+
+    $element = $this->buildWidgetElement($application);
+
+    $hetu = $element['national_identification_number'];
+    $this->assertSame('textfield', $hetu['#type']);
+    $this->assertSame('050585-1235', $hetu['#default_value']);
+    $this->assertTrue($hetu['#required']);
+    $this->assertSame(11, $hetu['#maxlength']);
+    $this->assertArrayNotHasKey('date_of_birth', $element);
+    $this->assertArrayNotHasKey('personal_id', $element);
+  }
+
+  /**
+   * Legacy four character tails are joined with the marker from the date.
+   */
+  public function testRendersHetuFromLegacyFourCharacterTail(): void {
+    $owner = $this->createUserWithRoles(['customer'], 'owner-legacy');
+    $this->container->get('current_user')->setAccount($owner);
+
+    $application = $this->createHitasApplication($owner, [
+      'main_applicant' => [
+        [
+          'first_name' => 'Legacy',
+          'last_name' => 'Tail',
+          'date_of_birth' => '1985-05-05',
+          'personal_id' => '1235',
+        ],
+      ],
+    ]);
+    $this->expectBackendUserInformation($this->sampleUserInformation('Backend', 'Profile'));
+
+    $element = $this->buildWidgetElement($application);
+
+    $this->assertSame('050585-1235', $element['national_identification_number']['#default_value']);
+  }
+
+  /**
+   * Without stored values the HETU field starts empty.
+   *
+   * The Backend profile has a date of birth but no full HETU, so a partial
+   * value must not be prefilled.
+   */
+  public function testHetuFieldIsEmptyWithoutStoredValues(): void {
+    $owner = $this->createUserWithRoles(['customer'], 'owner-empty-hetu');
+    $this->container->get('current_user')->setAccount($owner);
+
+    $application = $this->createHitasApplication($owner);
+    $this->expectBackendUserInformation($this->sampleUserInformation('Pekka', 'Asiakas'));
+
+    $element = $this->buildWidgetElement($application);
+
+    $this->assertArrayHasKey('national_identification_number', $element);
+    $this->assertEmpty($element['national_identification_number']['#default_value']);
   }
 
   /**

@@ -15,6 +15,7 @@ use Drupal\asu_api\Api\BackendApi\Request\CreateUserRequest;
 use Drupal\asu_api\Api\BackendApi\Request\SalesCreateApplicationRequest;
 use Drupal\asu_api\ErrorCodeService;
 use Drupal\asu_api\Exception\IllegalApplicationException;
+use Drupal\asu_api\Helper\ExceptionHelper;
 use Drupal\asu_application\ApplicationMessageManager;
 use Drupal\asu_application\Event\ApplicationEvent;
 use Drupal\asu_application\Event\SalesApplicationEvent;
@@ -210,10 +211,12 @@ class ApplicationSubscriber implements EventSubscriberInterface {
       }
       else {
         $this->logger->critical(
-          'Unable to resolve error code from response message for application' .
-          $application->id() .
-          ': ' .
-          $e->getMessage()
+          'Unable to resolve error code @api_code for application @id: @error',
+          [
+            '@api_code' => $code,
+            '@id' => $application->id(),
+            '@error' => ExceptionHelper::describe($e),
+          ]
         );
         $message = 'Undefined exception while sending application';
         $this->messenger()->addError($this->t('Unfortunately we were unable to handle your application.'));
@@ -224,11 +227,10 @@ class ApplicationSubscriber implements EventSubscriberInterface {
 
     }
     catch (\Exception $e) {
-      $this->logger->critical(sprintf(
-        'Exception while sending application of id %s: %s',
-        $application->id(),
-        $e->getMessage()
-      ));
+      $this->logger->critical('Exception while sending application of id @id: @error', [
+        '@id' => $application->id(),
+        '@error' => ExceptionHelper::describe($e),
+      ]);
 
       $application->set('error', 'Undefined exception while sending application');
       $application->save();
@@ -450,9 +452,10 @@ class ApplicationSubscriber implements EventSubscriberInterface {
           $customer->save();
         }
         catch (\Exception $e) {
-          $this->logger->emergency(
-            'Exception while creating user to backend: ' . $e->getMessage()
-          );
+          $this->logger->emergency('Exception while creating user to backend for application @id: @error', [
+            '@id' => $application->id(),
+            '@error' => ExceptionHelper::describe($e),
+          ]);
         }
       }
 
@@ -478,11 +481,11 @@ class ApplicationSubscriber implements EventSubscriberInterface {
     catch (IllegalApplicationException $e) {
       $code = $e->getApiErrorCode();
 
-      $this->logger->info(sprintf(
-          'Illegal application error with code %s: %s',
-          $code,
-          $e->getMessage())
-      );
+      $this->logger->info('Illegal application error with code @api_code for application @id: @error', [
+        '@api_code' => $code,
+        '@id' => $application->id(),
+        '@error' => ExceptionHelper::describe($e),
+      ]);
 
       $errorCodeService = $this->errorCodeService;
       $langCode = $this->languageManager->getCurrentLanguage()->getId();
@@ -492,12 +495,11 @@ class ApplicationSubscriber implements EventSubscriberInterface {
         $this->messenger()->addError($message);
       }
       else {
-        $this->logger->critical(sprintf(
-          'Unable to resolve error code from response message: Code: % - %',
-          $code,
-          $e->getMessage()
-          )
-        );
+        $this->logger->critical('Unable to resolve error code @api_code for application @id: @error', [
+          '@api_code' => $code,
+          '@id' => $application->id(),
+          '@error' => ExceptionHelper::describe($e),
+        ]);
         $message = "Illegal application error while creating application. Unable to resolve error code.";
         $this->messenger()->addError($message);
       }
@@ -505,18 +507,17 @@ class ApplicationSubscriber implements EventSubscriberInterface {
       $application->save();
     }
     catch (\Exception $e) {
-      $this->logger->critical(sprintf(
-        'Exception while sending application %s: %s',
-        $application->id(),
-        $e->getMessage()
-      ));
+      $this->logger->critical('Exception while sending application @id: @error', [
+        '@id' => $application->id(),
+        '@error' => ExceptionHelper::describe($e),
+      ]);
 
       $message = 'Unexpected exception while sending application. ';
       $application->set('error', $message);
       $application->save();
 
       $this->messenger()->addError(
-        $message . $e->getMessage()
+        $this->t('The application could not be sent to the backend. Try again later.')
       );
       $this->queue->createItem($application->id());
     }

@@ -10,6 +10,7 @@ use Drupal\Core\TempStore\PrivateTempStore;
 use Drupal\Core\TempStore\PrivateTempStoreFactory;
 use Drupal\asu_api\Api\BackendApi\BackendApi;
 use Drupal\asu_api\Api\BackendApi\Request\CreateUserRequest;
+use Drupal\asu_api\Helper\ExceptionHelper;
 use Drupal\samlauth\SamlService;
 use Drupal\samlauth\UserVisibleException;
 use OneLogin\Saml2\Utils as SamlUtils;
@@ -256,9 +257,9 @@ class AuthService extends SamlService {
       $account->save();
     }
     catch (\Exception $e) {
-      $this->logger->emergency(
-        'Exception while creating user to backend: ' . $e->getMessage()
-      );
+      $this->logger->emergency('Exception while creating user to backend: @error', [
+        '@error' => ExceptionHelper::describe($e),
+      ]);
     }
 
     return $account;
