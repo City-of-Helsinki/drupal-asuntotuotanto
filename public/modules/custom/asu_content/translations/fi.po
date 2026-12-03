@@ -43831,3 +43831,6 @@ msgstr "Henkilötunnus on väärässä muodossa. Anna koko henkilötunnus, esime
 
 msgid "The check character of the personal identity code does not match. Check the personal identity code."
 msgstr "Henkilötunnuksen tarkistusmerkki ei täsmää. Tarkista henkilötunnus."
+
+msgid "The application could not be sent to the backend. Try again later."
+msgstr "Hakemusta ei voitu lähettää taustajärjestelmään. Yritä myöhemmin uudelleen."

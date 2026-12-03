@@ -517,7 +517,7 @@ class ApplicationSubscriber implements EventSubscriberInterface {
       $application->save();
 
       $this->messenger()->addError(
-        $message . $e->getMessage()
+        $this->t('The application could not be sent to the backend. Try again later.')
       );
       $this->queue->createItem($application->id());
     }
