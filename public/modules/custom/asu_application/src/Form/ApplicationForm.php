@@ -489,30 +489,7 @@ HTML;
       $form_state->setErrorByName('', $this->t('Please confirm action.'));
     }
 
-    // Main applicant fields.
-    foreach ($formValues['main_applicant'][0] as $field => $value) {
-      if ($field === 'national_identification_number') {
-        continue;
-      }
-
-      if (empty($value) || $value == '-' || strlen($value) < 2) {
-        $fieldTitle = (string) $form["main_applicant"]['widget'][0][$field]['#title'];
-        $form_state->setErrorByName($field, $this->t('Field @field cannot be empty', ['@field' => $fieldTitle]));
-      }
-
-      if ($field == 'postal_code' && (!is_numeric($value) || strlen($value) != 5)) {
-        $fieldTitle = (string) $form["main_applicant"]['widget'][0][$field]['#title'];
-        $form_state->setErrorByName($field, $this->t('Check @field', ['@field' => $fieldTitle]));
-      }
-    }
-
-    $hetuTitle = (string) ($form['main_applicant']['widget'][0]['national_identification_number']['#title'] ?? $this->t('Personal identity code'));
-    $this->validateApplicantHetu(
-      $form_state,
-      'main_applicant',
-      (string) ($formValues['main_applicant'][0]['national_identification_number'] ?? ''),
-      $this->t('Field @field cannot be empty', ['@field' => $hetuTitle]),
-    );
+    $this->validateApplicant($form, $form_state, 'main_applicant', $formValues['main_applicant'][0]);
 
     if (count($formValues['apartment']) <= 1 && isset($formValues['apartment'][0])) {
       if ($formValues['apartment'][0]['id'] == '0' || empty($formValues['apartment'][0]['id'])) {
@@ -553,31 +530,8 @@ HTML;
       }
     }
 
-    $has_additional_applicant = !empty($formValues['applicant'][0]['has_additional_applicant']);
-    if ($has_additional_applicant) {
-      foreach ($formValues['applicant'][0] as $applicant_field => $applicant_value) {
-        if (in_array($applicant_field, ['has_additional_applicant', 'national_identification_number'], TRUE)) {
-          continue;
-        }
-
-        if (empty($applicant_value) || $applicant_value == '-' || strlen($applicant_value) < 2) {
-          $fieldTitle = (string) $form["applicant"]['widget'][0][$applicant_field]['#title'];
-          $form_state->setErrorByName($applicant_field, $this->t('Additional applicant field @field cannot be empty', ['@field' => $fieldTitle]));
-        }
-
-        if ($applicant_field == 'postal_code' && (!is_numeric($applicant_value) || strlen($applicant_value) != 5)) {
-          $fieldTitle = (string) $form["applicant"]['widget'][0][$applicant_field]['#title'];
-          $form_state->setErrorByName($applicant_field, $this->t('Check additional applicant @field', ['@field' => $fieldTitle]));
-        }
-      }
-
-      $hetuTitle = (string) ($form['applicant']['widget'][0]['national_identification_number']['#title'] ?? $this->t('Personal identity code'));
-      $this->validateApplicantHetu(
-        $form_state,
-        'applicant',
-        (string) ($formValues['applicant'][0]['national_identification_number'] ?? ''),
-        $this->t('Additional applicant field @field cannot be empty', ['@field' => $hetuTitle]),
-      );
+    if (!empty($formValues['applicant'][0]['has_additional_applicant'])) {
+      $this->validateApplicant($form, $form_state, 'applicant', $formValues['applicant'][0]);
     }
 
     if (isset($formValues['field_right_of_residence_number'][0]['value']) &&
@@ -602,31 +556,74 @@ HTML;
   }
 
   /**
-   * Sets a form error on an applicant's HETU element if it is empty or invalid.
+   * Sets form errors for an applicant's empty or invalid fields and HETU.
    *
+   * @param array $form
+   *   Form array.
    * @param \Drupal\Core\Form\FormStateInterface $form_state
    *   Form state.
    * @param string $slot
    *   Field name: 'main_applicant' or 'applicant'.
-   * @param string $hetu
-   *   Submitted personal identity code.
-   * @param \Drupal\Core\StringTranslation\TranslatableMarkup $emptyMessage
-   *   Message used when the code is empty.
+   * @param array $values
+   *   Submitted values of the applicant's first delta.
    */
-  private function validateApplicantHetu(FormStateInterface $form_state, string $slot, string $hetu, TranslatableMarkup $emptyMessage): void {
+  private function validateApplicant(array $form, FormStateInterface $form_state, string $slot, array $values): void {
+    $additional = $slot === 'applicant';
+    foreach ($values as $field => $value) {
+      if (in_array($field, ['has_additional_applicant', 'national_identification_number'], TRUE)) {
+        continue;
+      }
+
+      if (empty($value) || $value == '-' || strlen($value) < 2) {
+        $title = (string) $form[$slot]['widget'][0][$field]['#title'];
+        $form_state->setErrorByName($field, $this->emptyFieldMessage($title, $additional));
+      }
+
+      if ($field == 'postal_code' && (!is_numeric($value) || strlen($value) != 5)) {
+        $args = ['@field' => (string) $form[$slot]['widget'][0][$field]['#title']];
+        $form_state->setErrorByName($field, $additional
+          ? $this->t('Check additional applicant @field', $args)
+          : $this->t('Check @field', $args));
+      }
+    }
+
     $name = $slot . '][0][national_identification_number';
+    $hetu = (string) ($values['national_identification_number'] ?? '');
     if (trim($hetu) === '') {
-      $form_state->setErrorByName($name, $emptyMessage);
+      $title = (string) ($form[$slot]['widget'][0]['national_identification_number']['#title'] ?? $this->t('Personal identity code'));
+      $form_state->setErrorByName($name, $this->emptyFieldMessage($title, $additional));
       return;
     }
 
     $error = PersonalIdentityCode::validate($hetu);
     if ($error === PersonalIdentityCode::ERROR_FORMAT) {
-      $form_state->setErrorByName($name, $this->t('The personal identity code is in the wrong format. Enter the whole personal identity code, for example 131052-308T.'));
+      $form_state->setErrorByName($name, $this->t(
+        'The personal identity code is in the wrong format. Enter the whole personal identity code, for example 131052-308T.'
+      ));
     }
     elseif ($error === PersonalIdentityCode::ERROR_CHECKSUM) {
-      $form_state->setErrorByName($name, $this->t('The check character of the personal identity code does not match. Check the personal identity code.'));
+      $form_state->setErrorByName($name, $this->t(
+        'The check character of the personal identity code does not match. Check the personal identity code.'
+      ));
     }
+  }
+
+  /**
+   * Returns the "cannot be empty" message for a main or additional applicant.
+   *
+   * @param string $title
+   *   Field title.
+   * @param bool $additional
+   *   TRUE for the additional applicant.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup
+   *   Error message.
+   */
+  private function emptyFieldMessage(string $title, bool $additional): TranslatableMarkup {
+    $args = ['@field' => $title];
+    return $additional
+      ? $this->t('Additional applicant field @field cannot be empty', $args)
+      : $this->t('Field @field cannot be empty', $args);
   }
 
   /**

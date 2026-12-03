@@ -143,7 +143,7 @@ final class PersonalIdentityCode {
    *   Keys ddmmyy, day, month, year, marker, number, check; NULL if invalid.
    */
   private static function parse(string $hetu): ?array {
-    if (!preg_match('/^(\d{2})(\d{2})(\d{2})([-+A-FU-Y])(\d{3})([0-9A-Z])$/', strtoupper(trim($hetu)), $m)) {
+    if (!preg_match('/^(\d{2})(\d{2})(\d{2})([-+A-FU-Y])(\d{3})([0-9A-Z])$/u', strtoupper(trim($hetu)), $m)) {
       return NULL;
     }
     $year = self::CENTURIES[$m[4]] + (int) $m[3];

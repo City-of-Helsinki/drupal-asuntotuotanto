@@ -12,7 +12,7 @@
     if (marker === "+") {
       return 1800;
     }
-    return "ABCDEF".indexOf(marker) !== -1 ? 2000 : 1900;
+    return "ABCDEF".includes(marker) ? 2000 : 1900;
   }
 
   /**
@@ -22,13 +22,13 @@
     const value = String(rawValue || "").trim().toUpperCase();
     const match = PATTERN.exec(value);
     // Individual numbers 000 and 001 are not issued.
-    if (!match || parseInt(match[5], 10) < 2) {
+    if (!match || Number.parseInt(match[5], 10) < 2) {
       return "format";
     }
 
-    const day = parseInt(match[1], 10);
-    const month = parseInt(match[2], 10);
-    const year = centuryFor(match[4]) + parseInt(match[3], 10);
+    const day = Number.parseInt(match[1], 10);
+    const month = Number.parseInt(match[2], 10);
+    const year = centuryFor(match[4]) + Number.parseInt(match[3], 10);
     const date = new Date(Date.UTC(year, month - 1, day));
     if (
       date.getUTCFullYear() !== year ||
@@ -38,7 +38,7 @@
       return "format";
     }
 
-    const number = parseInt(match[1] + match[2] + match[3] + match[5], 10);
+    const number = Number.parseInt(match[1] + match[2] + match[3] + match[5], 10);
     if (CHECK_CHARS[number % 31] !== match[6]) {
       return "checksum";
     }
@@ -145,7 +145,7 @@
     }
     const hasAdditional = form.querySelector(HAS_ADDITIONAL_SELECTOR);
     const additional = form.querySelector(ADDITIONAL_SELECTOR);
-    if (additional && hasAdditional && hasAdditional.checked) {
+    if (additional && hasAdditional?.checked) {
       inputs.push(additional);
     }
     return inputs;
@@ -169,7 +169,7 @@
    * Returns true when the element is the final submit button.
    */
   function isFinalSubmit(element) {
-    return Boolean(element && element.name === "submit-application");
+    return element?.name === "submit-application";
   }
 
   Drupal.behaviors.asuHetuValidation = {
@@ -193,7 +193,7 @@
           // Capture phase runs before button handlers such as the
           // replace-application confirm dialog in application-submit.js.
           form.addEventListener("click", function (event) {
-            const button = event.target.closest && event.target.closest("button, input");
+            const button = event.target.closest?.("button, input");
             if (isFinalSubmit(button)) {
               guardSubmit(form, event);
             }
