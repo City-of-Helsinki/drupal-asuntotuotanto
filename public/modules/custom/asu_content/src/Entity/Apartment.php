@@ -91,6 +91,16 @@ class Apartment extends Node {
   }
 
   /**
+   * Get the next application period boundary of the parent project.
+   *
+   * @return int|null
+   *   Unix timestamp, or NULL without a project or a future boundary.
+   */
+  public function getNextApplicationBoundary(): ?int {
+    return $this->getProject()?->getNextApplicationBoundary();
+  }
+
+  /**
    * Get application url for this apartment via its parent project.
    *
    * Passes this apartment's node id so HITAS post-period reservation links

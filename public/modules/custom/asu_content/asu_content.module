@@ -9,8 +9,9 @@ declare(strict_types=1);
 
 use Drupal\file\FileInterface;
 use Drupal\file\Entity\File;
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Form\FormStateInterface;
-use Drupal\Core\Datetime\DrupalDateTime;
+use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
 use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Field\FieldFilteredMarkup;
@@ -19,10 +20,12 @@ use Drupal\Core\Render\Element;
 use Drupal\asu_content\Entity\Apartment;
 use Drupal\asu_content\Entity\Project;
 use Drupal\asu_content\ProjectUpdater;
+use Drupal\datetime\Plugin\Field\FieldType\DateTimeItemInterface;
 use Drupal\helfi_platform_config\DTO\ParagraphTypeCollection;
 use Drupal\media\Entity\Media;
 use Drupal\node\Entity\Node;
 use Drupal\node\NodeForm;
+use Drupal\node\NodeInterface;
 use Drupal\asu_content\IntegrationConstants;
 
 /**
@@ -1231,6 +1234,28 @@ function asu_content_node_insert(Node $node) {
 }
 
 /**
+ * Implements hook_ENTITY_TYPE_view() for node entities.
+ *
+ * Expires full project and apartment pages before the next period boundary.
+ */
+function asu_content_node_view(array &$build, NodeInterface $node, EntityViewDisplayInterface $display, string $view_mode): void {
+  if ($view_mode !== 'full' || !($node instanceof Project || $node instanceof Apartment)) {
+    return;
+  }
+
+  $project = $node instanceof Apartment ? $node->getProject() : $node;
+  // The period shown on an apartment page is stored on its project.
+  $build['#cache']['tags'] = Cache::mergeTags($build['#cache']['tags'] ?? [], $project?->getCacheTags() ?? []);
+
+  $boundary = $project?->getNextApplicationBoundary();
+  if ($boundary !== NULL) {
+    // Cache backends still serve an item in its expiry second.
+    $max_age = $boundary - \Drupal::time()->getRequestTime() - 1;
+    $build['#cache']['max-age'] = Cache::mergeMaxAges($build['#cache']['max-age'] ?? Cache::PERMANENT, $max_age);
+  }
+}
+
+/**
  * Implements hook_cron().
  *
  * Update projects/apartments automatically based on dates set on project.
@@ -1238,13 +1263,14 @@ function asu_content_node_insert(Node $node) {
 function asu_content_cron() {
   $entity = \Drupal::entityTypeManager()->getStorage('node');
   $query = $entity->getQuery();
-  $now = DrupalDateTime::createFromTimestamp(time());
+  // Stored values are UTC strings and are compared as strings.
+  $now = gmdate(DateTimeItemInterface::DATETIME_STORAGE_FORMAT, \Drupal::time()->getCurrentTime());
   $projectUpdater = new ProjectUpdater();
 
   $query->condition('type', 'project')
     ->condition('status', 1)
     ->condition('field_state_of_sale', 'for_sale', '<>')
-    ->condition('field_application_start_time', $now, '<')
+    ->condition('field_application_start_time', $now, '<=')
     ->condition('field_application_end_time', $now, '>');
   $projectsToUpdateForSale = $query->accessCheck(TRUE)->execute();
 
@@ -1252,7 +1278,10 @@ function asu_content_cron() {
     try {
       $projects = Node::loadMultiple($projectsToUpdateForSale);
       foreach ($projects as $project) {
-        $projectUpdater->updateProjectStateToForSale($project);
+        // An invalid stored value can match the string comparison.
+        if ($project instanceof Project && $project->isApplicationPeriod()) {
+          $projectUpdater->updateProjectStateToForSale($project);
+        }
       }
     }
     catch (\Exception $e) {
@@ -1268,7 +1297,7 @@ function asu_content_cron() {
   $query2->condition('type', 'project')
     ->condition('status', 1)
     ->condition('field_state_of_sale', 'for_sale')
-    ->condition('field_application_end_time', $now, '<');
+    ->condition('field_application_end_time', $now, '<=');
   $projectsToUpdateReserved = $query2->accessCheck(TRUE)->execute();
 
   if ($projectsToUpdateReserved) {

@@ -54,24 +54,21 @@ class Project extends Node {
    *   Is application period.
    */
   public function isApplicationPeriod(string $period = 'now'): bool {
-    if (!$this->field_application_start_time->value ||
-        !$this->field_application_end_time->value) {
+    $startTime = $this->getApplicationTimestamp('field_application_start_time');
+    $endTime = $this->getApplicationTimestamp('field_application_end_time');
+    if ($startTime === NULL || $endTime === NULL) {
       return FALSE;
     }
-    $startTime = asu_content_convert_datetime($this->field_application_start_time->value);
-    $startTime = strtotime($startTime);
-    $endTime = asu_content_convert_datetime($this->field_application_end_time->value);
-    $endTime = strtotime($endTime);
-    $now = time();
+    $now = \Drupal::time()->getCurrentTime();
 
     $value = FALSE;
     switch ($period) {
       case "after":
-        $value = $now > $endTime;
+        $value = $now >= $endTime;
         break;
 
       case "now":
-        $value = $now > $startTime && $now < $endTime;
+        $value = $now >= $startTime && $now < $endTime;
         break;
 
       case "before":
@@ -79,6 +76,39 @@ class Project extends Node {
         break;
     }
     return $value;
+  }
+
+  /**
+   * Get the earliest application start or end time after the request time.
+   *
+   * @return int|null
+   *   Unix timestamp, or NULL if there is no future boundary.
+   */
+  public function getNextApplicationBoundary(): ?int {
+    $now = \Drupal::time()->getRequestTime();
+    $boundaries = array_filter([
+      $this->getApplicationTimestamp('field_application_start_time'),
+      $this->getApplicationTimestamp('field_application_end_time'),
+    ], static fn (?int $time): bool => $time !== NULL && $time > $now);
+
+    return $boundaries ? min($boundaries) : NULL;
+  }
+
+  /**
+   * Get the timestamp of an application time field stored in UTC.
+   *
+   * @param string $field
+   *   Datetime field name.
+   *
+   * @return int|null
+   *   Unix timestamp, or NULL if the value is empty or invalid.
+   */
+  private function getApplicationTimestamp(string $field): ?int {
+    $value = $this->get($field)->value;
+    // An empty string would be parsed as the current time.
+    $timestamp = $value ? strtotime($value . ' UTC') : FALSE;
+
+    return $timestamp === FALSE ? NULL : $timestamp;
   }
 
   /**
