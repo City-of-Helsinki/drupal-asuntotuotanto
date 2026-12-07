@@ -10,9 +10,8 @@ const allowedDevOrigins = [
   drupalOrigin,
   drupalOrigin.replace(/^https:\/\//, 'http://'),
   drupalOrigin.replace(/^http:\/\//, 'https://'),
+  /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i,
 ];
-
-const isLoopbackOrigin = (origin: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
 
 export default defineConfig({
   plugins: [react(), ...(process.env.VITE_HTTPS === 'true' ? [basicSsl()] : [])],
@@ -36,13 +35,7 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     cors: {
-      origin: (origin, callback) => {
-        if (!origin || allowedDevOrigins.includes(origin) || isLoopbackOrigin(origin)) {
-          callback(null, true);
-          return;
-        }
-        callback(new Error(`CORS blocked for origin: ${origin}`));
-      },
+      origin: allowedDevOrigins,
     },
     proxy: {
       '/fi': { target: backendOrigin, changeOrigin: true, secure: false },
