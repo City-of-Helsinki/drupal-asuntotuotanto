@@ -28,6 +28,10 @@ services:
       '@current_user',
       '@messenger',
       '@string_translation',
+      '@path.validator',
+      '@token',
+      '@keyvalue.expirable',
+      '@datetime.time',
       '@asu_api.backendapi',
       '@database'
     ]
