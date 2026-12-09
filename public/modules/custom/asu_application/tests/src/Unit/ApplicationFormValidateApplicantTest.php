@@ -76,7 +76,7 @@ final class ApplicationFormValidateApplicantTest extends UnitTestCase {
    * @covers ::validateApplicant
    */
   public function testValidValuesAndHetuErrors(): void {
-    $valid = ['first_name' => 'Maija', 'postal_code' => '00100', 'national_identification_number' => '131052-308T'];
+    $valid = ['first_name' => 'Maija', 'postal_code' => '00100', 'national_identification_number' => '110492-919P'];
     $this->assertSame([], $this->validate($valid));
 
     $errors = $this->validate(['national_identification_number' => '131052-308S'] + $valid);
