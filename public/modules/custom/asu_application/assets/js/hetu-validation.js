@@ -52,7 +52,7 @@
     if (error === "checksum") {
       return Drupal.t("The check character of the personal identity code does not match. Check the personal identity code.");
     }
-    return Drupal.t("The personal identity code is in the wrong format. Enter the whole personal identity code, for example 131052-308T.");
+    return Drupal.t("The personal identity code is in the wrong format. Enter the whole personal identity code, for example 110492-919P.");
   }
 
   /**

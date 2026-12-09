@@ -32,7 +32,7 @@ final class PersonalIdentityCodeTest extends UnitTestCase {
       '2000s A' => ['030405A140Y'],
       '1900s 2023 marker Y' => ['010100Y123D'],
       '2000s 2023 marker B' => ['010105B2316'],
-      'official example' => ['131052-308T'],
+      'error message example' => ['110492-919P'],
       'leap day 2000' => ['290200A1239'],
       'last day of year' => ['311299-1236'],
       'lowest individual number 002' => ['010180-0025'],

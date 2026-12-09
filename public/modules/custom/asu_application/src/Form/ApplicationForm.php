@@ -482,7 +482,7 @@ HTML;
     $error = PersonalIdentityCode::validate($hetu);
     if ($error === PersonalIdentityCode::ERROR_FORMAT) {
       $form_state->setErrorByName($name, $this->t(
-        'The personal identity code is in the wrong format. Enter the whole personal identity code, for example 131052-308T.'
+        'The personal identity code is in the wrong format. Enter the whole personal identity code, for example 110492-919P.'
       ));
     }
     elseif ($error === PersonalIdentityCode::ERROR_CHECKSUM) {
