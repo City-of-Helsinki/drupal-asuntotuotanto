@@ -142,7 +142,11 @@ class AuthController extends SamlController {
     $function = function () use ($force_auth) {
       global $base_url;
       $config = $this->configFactory->get('samlauth.authentication');
-      $destination = $this->requestStack->getCurrentRequest()->query->get('destination');
+      $request_query_parameters = $this->requestStack->getCurrentRequest()->query;
+      $destination = $request_query_parameters->get('destination');
+      // Use the destination as SAML RelayState, not an immediate redirect.
+      // Otherwise RedirectResponseSubscriber overrides the redirect to the IdP.
+      $request_query_parameters->remove('destination');
       if (is_string($destination) && $destination !== '' && !UrlHelper::isExternal($destination)) {
         $return_to = str_starts_with($destination, '/')
           ? $base_url . $destination
