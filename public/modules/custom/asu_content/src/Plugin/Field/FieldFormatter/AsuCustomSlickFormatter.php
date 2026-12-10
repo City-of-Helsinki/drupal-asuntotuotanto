@@ -32,7 +32,7 @@ class AsuCustomSlickFormatter extends SlickImageFormatter {
         $stack = array_merge($stack, $node->field_floorplan->getValue());
       }
       $stack = array_merge($stack, $items->getValue());
-      if ($project->hasField('field_shared_apartment_images') && !$project->get('field_shared_apartment_images')->isEmpty()) {
+      if ($project && $project->hasField('field_shared_apartment_images') && !$project->get('field_shared_apartment_images')->isEmpty()) {
         $stack = array_merge($stack, $project->get('field_shared_apartment_images')->getValue());
       }
     }
@@ -45,8 +45,17 @@ class AsuCustomSlickFormatter extends SlickImageFormatter {
 
     if ($stack) {
       $new_items = [];
+      $files = \Drupal::entityTypeManager()
+        ->getStorage('file')
+        ->loadMultiple(array_column($stack, 'target_id'));
 
-      foreach ($stack as $index => $item) {
+      foreach ($stack as $item) {
+        // Items are forced as loaded below, so a reference to a deleted file
+        // would reach checkAccess() as NULL and fail the whole page.
+        if (!isset($files[$item['target_id']])) {
+          continue;
+        }
+        $index = count($new_items);
         $item['_attributes'] = $item['_attributes'] ?? [];
 
         $label = $node->label();
