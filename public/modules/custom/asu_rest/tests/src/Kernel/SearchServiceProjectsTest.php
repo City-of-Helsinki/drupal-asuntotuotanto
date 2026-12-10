@@ -85,6 +85,61 @@ final class SearchServiceProjectsTest extends SearchServiceKernelTestBase {
   }
 
   /**
+   * Tests that archived_only=true returns only archived projects.
+   */
+  public function testSearchProjectsReturnsOnlyArchivedProjectsWhenRequested(): void {
+    $this->createProject('Active Project', FALSE);
+    $archivedProject = $this->createProject('Archived Project', TRUE);
+
+    $result = $this->searchService->searchProjects(['archived_only' => 'true'], 0, 1000);
+
+    $this->assertSame(1, $result['total']);
+    $this->assertCount(1, $result['items']);
+    $this->assertSame($archivedProject->uuid(), $result['items'][0]->uuid());
+  }
+
+  /**
+   * Tests that archived_only=true has priority over include_archived.
+   */
+  public function testSearchProjectsArchivedOnlyHasPriorityOverIncludeArchived(): void {
+    $this->createProject('Active Project', FALSE);
+    $archivedProject = $this->createProject('Archived Project', TRUE);
+
+    $withIncludeArchived = $this->searchService->searchProjects([
+      'archived_only' => 'true',
+      'include_archived' => 'true',
+    ], 0, 1000);
+    $withExcludeArchived = $this->searchService->searchProjects([
+      'archived_only' => 'true',
+      'include_archived' => 'false',
+    ], 0, 1000);
+
+    $this->assertSame(1, $withIncludeArchived['total']);
+    $this->assertCount(1, $withIncludeArchived['items']);
+    $this->assertSame($archivedProject->uuid(), $withIncludeArchived['items'][0]->uuid());
+
+    $this->assertSame(1, $withExcludeArchived['total']);
+    $this->assertCount(1, $withExcludeArchived['items']);
+    $this->assertSame($archivedProject->uuid(), $withExcludeArchived['items'][0]->uuid());
+  }
+
+  /**
+   * Tests pagination and total count for archived_only=true.
+   */
+  public function testSearchProjectsPaginationAndCountForArchivedOnly(): void {
+    $this->createProject('Active Project', FALSE);
+    $this->createProject('Archived Project 1', TRUE);
+    $this->createProject('Archived Project 2', TRUE);
+    $this->createProject('Archived Project 3', TRUE);
+
+    $result = $this->searchService->searchProjects(['archived_only' => 'true'], 1, 1);
+
+    $this->assertSame(3, $result['total']);
+    $this->assertCount(1, $result['items']);
+    $this->assertSame('1', (string) $result['items'][0]->get('field_archived')->value);
+  }
+
+  /**
    * Tests that searchProjects filters results by project UUID.
    */
   public function testSearchProjectsFiltersByProjectUuid(): void {

@@ -2,17 +2,30 @@
 
 namespace Drupal\asu_user;
 
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Component\Utility\Crypt;
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Flood\FloodInterface;
+use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
+use Drupal\Core\Messenger\MessengerInterface;
+use Drupal\Core\Path\PathValidatorInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\Core\TempStore\PrivateTempStore;
 use Drupal\Core\TempStore\PrivateTempStoreFactory;
+use Drupal\Core\Utility\Token;
 use Drupal\asu_api\Api\BackendApi\BackendApi;
 use Drupal\asu_api\Api\BackendApi\Request\CreateUserRequest;
+use Drupal\asu_api\Helper\ExceptionHelper;
+use Drupal\externalauth\AuthmapInterface;
+use Drupal\externalauth\ExternalAuth;
 use Drupal\samlauth\SamlService;
 use Drupal\samlauth\UserVisibleException;
-use OneLogin\Saml2\Utils as SamlUtils;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /**
@@ -38,34 +51,44 @@ class AuthService extends SamlService {
    * {@inheritDoc}
    */
   public function __construct(
-    protected $externalAuth,
-    protected $authmap,
-    protected $configFactory,
-    protected $entityTypeManager,
-    protected $logger,
-    protected $eventDispatcher,
-    protected $requestStack,
-    protected PrivateTempStoreFactory $tempStoreFactory,
-    protected $flood,
-    protected $currentUser,
-    protected $messenger,
-    protected TranslationInterface $translation,
+    ExternalAuth $externalAuth,
+    AuthmapInterface $authmap,
+    ConfigFactoryInterface $configFactory,
+    EntityTypeManagerInterface $entityTypeManager,
+    LoggerInterface $logger,
+    EventDispatcherInterface $eventDispatcher,
+    RequestStack $requestStack,
+    PrivateTempStoreFactory $tempStoreFactory,
+    FloodInterface $flood,
+    AccountInterface $currentUser,
+    MessengerInterface $messenger,
+    TranslationInterface $translation,
+    PathValidatorInterface $pathValidator,
+    Token $token,
+    KeyValueExpirableFactoryInterface $keyValueExpirable,
+    TimeInterface $time,
     protected BackendApi $backendApi,
     protected Connection $database,
   ) {
-    $this->privateTempStore = $tempStoreFactory->get('samlauth');
+    parent::__construct(
+      $externalAuth,
+      $authmap,
+      $configFactory,
+      $entityTypeManager,
+      $logger,
+      $eventDispatcher,
+      $requestStack,
+      $tempStoreFactory,
+      $flood,
+      $currentUser,
+      $messenger,
+      $translation,
+      $pathValidator,
+      $token,
+      $keyValueExpirable,
+      $time,
+    );
     $this->privateTempCustomer = $tempStoreFactory->get('customer');
-
-    $config = $this->configFactory->get('samlauth.authentication');
-    // setProxyVars lets the SAML PHP Toolkit use 'X-Forwarded-*' HTTP headers
-    // for identifying the SP URL, but we should pass the Drupal/Symfony base
-    // URL to into the toolkit instead. That uses headers/trusted values in the
-    // same way as the rest of Drupal (as configured in settings.php).
-    // @todo remove this in v4.x
-    if ($config->get('use_proxy_headers') && !$config->get('use_base_url')) {
-      // Use 'X-Forwarded-*' HTTP headers for identifying the SP URL.
-      SamlUtils::setProxyVars(TRUE);
-    }
   }
 
   /**
@@ -256,9 +279,9 @@ class AuthService extends SamlService {
       $account->save();
     }
     catch (\Exception $e) {
-      $this->logger->emergency(
-        'Exception while creating user to backend: ' . $e->getMessage()
-      );
+      $this->logger->emergency('Exception while creating user to backend: @error', [
+        '@error' => ExceptionHelper::describe($e),
+      ]);
     }
 
     return $account;

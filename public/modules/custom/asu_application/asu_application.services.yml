@@ -46,6 +46,7 @@ services:
       - '@asu_api.error_code_service'
       - '@language_manager'
       - '@datetime.time'
+      - '@asu_application.message_manager'
     tags:
       - { name: event_subscriber }
 

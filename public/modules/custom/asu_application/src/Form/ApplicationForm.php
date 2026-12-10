@@ -8,15 +8,17 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Ajax\ReplaceCommand;
 use Drupal\Core\Ajax\UpdateBuildIdCommand;
 use Drupal\Core\Cache\Cache;
-use Drupal\Core\Datetime\DrupalDateTime;
 use Drupal\Core\Entity\ContentEntityForm;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Messenger\MessengerTrait;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
+use Drupal\asu_api\Helper\ExceptionHelper;
 use Drupal\asu_application\Entity\Application;
 use Drupal\asu_application\Event\ApplicationEvent;
 use Drupal\asu_application\Event\SalesApplicationEvent;
 use Drupal\asu_application\Service\SoldApartmentApplicationPolicy;
+use Drupal\asu_application\Util\PersonalIdentityCode;
 use Drupal\asu_content\Entity\Apartment;
 use Drupal\asu_content\Entity\Project;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -383,33 +385,7 @@ HTML;
       $form_state->setErrorByName('', $this->t('Please confirm action.'));
     }
 
-    // Main applicant fields.
-    foreach ($formValues['main_applicant'][0] as $field => $value) {
-      if (empty($value) || $value == '-' || strlen($value) < 2) {
-        $fieldTitle = (string) $form["main_applicant"]['widget'][0][$field]['#title'];
-        $form_state->setErrorByName($field, $this->t('Field @field cannot be empty', ['@field' => $fieldTitle]));
-      }
-
-      if ($field == 'personal_id' && strlen($value) != 4) {
-        $fieldTitle = (string) $form["main_applicant"]['widget'][0][$field]['#title'];
-        $form_state->setErrorByName($field, $this->t('Check @field', ['@field' => $fieldTitle]));
-      }
-
-      if ($field == 'date_of_birth' && empty($this->getPersonalIdDivider($value))) {
-        $fieldTitle = (string) $form["main_applicant"]['widget'][0][$field]['#title'];
-        $form_state->setErrorByName($field, $this->t('Check @field', ['@field' => $fieldTitle]));
-      }
-
-      if ($field == 'postal_code' && (!is_numeric($value) || strlen($value) != 5)) {
-        $fieldTitle = (string) $form["main_applicant"]['widget'][0][$field]['#title'];
-        $form_state->setErrorByName($field, $this->t('Check @field', ['@field' => $fieldTitle]));
-      }
-    }
-
-    if (!$this->validatePersonalId($formValues['main_applicant'][0]['date_of_birth'], $formValues['main_applicant'][0]['personal_id'])) {
-      $fieldTitle = (string) $form["main_applicant"]['widget'][0]['personal_id']['#title'];
-      $form_state->setErrorByName('personal_id', $this->t('Check @field', ['@field' => $fieldTitle]));
-    }
+    $this->validateApplicant($form, $form_state, 'main_applicant', $formValues['main_applicant'][0]);
 
     if (count($formValues['apartment']) <= 1 && isset($formValues['apartment'][0])) {
       if ($formValues['apartment'][0]['id'] == '0' || empty($formValues['apartment'][0]['id'])) {
@@ -436,33 +412,8 @@ HTML;
       }
     }
 
-    $has_additional_applicant = !empty($formValues['applicant'][0]['has_additional_applicant']);
-    if ($has_additional_applicant) {
-      foreach ($formValues['applicant'][0] as $applicant_field => $applicant_value) {
-        if ($applicant_field == 'has_additional_applicant') {
-          continue;
-        }
-
-        if ($applicant_field == 'personal_id' && strlen($applicant_value) != 4) {
-          $fieldTitle = (string) $form["applicant"]['widget'][0][$applicant_field]['#title'];
-          $form_state->setErrorByName($applicant_field, $this->t('Check additional applicant @field', ['@field' => $fieldTitle]));
-        }
-
-        if (empty($applicant_value) || $applicant_value == '-' || strlen($applicant_value) < 2) {
-          $fieldTitle = (string) $form["applicant"]['widget'][0][$applicant_field]['#title'];
-          $form_state->setErrorByName($applicant_field, $this->t('Additional applicant field @field cannot be empty', ['@field' => $fieldTitle]));
-        }
-
-        if ($applicant_field == 'postal_code' && (!is_numeric($applicant_value) || strlen($applicant_value) != 5)) {
-          $fieldTitle = (string) $form["applicant"]['widget'][0][$applicant_field]['#title'];
-          $form_state->setErrorByName($applicant_field, $this->t('Check additional applicant @field', ['@field' => $fieldTitle]));
-        }
-      }
-
-      if (!$this->validatePersonalId($formValues['applicant'][0]['date_of_birth'], $formValues['applicant'][0]['personal_id'])) {
-        $fieldTitle = (string) $form["applicant"]['widget'][0]['personal_id']['#title'];
-        $form_state->setErrorByName('personal_id', $this->t('Check additional applicant @field', ['@field' => $fieldTitle]));
-      }
+    if (!empty($formValues['applicant'][0]['has_additional_applicant'])) {
+      $this->validateApplicant($form, $form_state, 'applicant', $formValues['applicant'][0]);
     }
 
     if (isset($formValues['field_right_of_residence_number'][0]['value']) &&
@@ -487,60 +438,76 @@ HTML;
   }
 
   /**
-   * Validate personal id values.
+   * Sets form errors for an applicant's empty or invalid fields and HETU.
    *
-   * @param string $birthDate
-   *   Birth date value.
-   * @param string $personalId
-   *   Personal id value.
-   *
-   * @return bool
-   *   Is personal id validate.
+   * @param array $form
+   *   Form array.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   Form state.
+   * @param string $slot
+   *   Field name: 'main_applicant' or 'applicant'.
+   * @param array $values
+   *   Submitted values of the applicant's first delta.
    */
-  private function validatePersonalId($birthDate, $personalId): bool {
-    $date = new DrupalDateTime($birthDate);
-    $control_character = substr($personalId, -1);
-    $divider = $this->getPersonalIdDivider($birthDate);
-    $alphabet = [
-      '0', '1', '2', '3', '4', '5', '6', '7',
-      '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
-      'H', 'J', 'K', 'L', 'M', 'N', 'P', 'R',
-      'S', 'T', 'U', 'V', 'W', 'X', 'Y',
-    ];
+  private function validateApplicant(array $form, FormStateInterface $form_state, string $slot, array $values): void {
+    $additional = $slot === 'applicant';
+    foreach ($values as $field => $value) {
+      if (in_array($field, ['has_additional_applicant', 'national_identification_number'], TRUE)) {
+        continue;
+      }
 
-    // Check that perosnal id has value and divider is not null.
-    if (empty($personalId) || !$divider) {
-      return FALSE;
+      // Full element path: unique per applicant and marks the input invalid.
+      $name = $slot . '][0][' . $field;
+      if (empty($value) || $value == '-' || strlen($value) < 2) {
+        $title = (string) $form[$slot]['widget'][0][$field]['#title'];
+        $form_state->setErrorByName($name, $this->emptyFieldMessage($title, $additional));
+      }
+
+      if ($field == 'postal_code' && (!is_numeric($value) || strlen($value) != 5)) {
+        $args = ['@field' => (string) $form[$slot]['widget'][0][$field]['#title']];
+        $form_state->setErrorByName($name, $additional
+          ? $this->t('Check additional applicant @field', $args)
+          : $this->t('Check @field', $args));
+      }
     }
 
-    // Some case personal divider can be in string.
-    // Remove divider value on individual number.
-    if (strlen($personalId) == 5 && $divider == substr($personalId, 0, 1)) {
-      $individual_number = substr($personalId, 1, 3);
-    }
-    else {
-      $individual_number = substr($personalId, 0, 3);
-    }
-
-    // Validate birthdate.
-    if (!checkdate($date->format('m'), $date->format('d'), $date->format('Y'))) {
-      return FALSE;
+    $name = $slot . '][0][national_identification_number';
+    $hetu = (string) ($values['national_identification_number'] ?? '');
+    if (trim($hetu) === '') {
+      $title = (string) ($form[$slot]['widget'][0]['national_identification_number']['#title'] ?? $this->t('Personal identity code'));
+      $form_state->setErrorByName($name, $this->emptyFieldMessage($title, $additional));
+      return;
     }
 
-    // Individual number cannot be 000 or 001.
-    if ($individual_number == '000' || $individual_number == '001' || !is_numeric($individual_number)) {
-      return FALSE;
+    $error = PersonalIdentityCode::validate($hetu);
+    if ($error === PersonalIdentityCode::ERROR_FORMAT) {
+      $form_state->setErrorByName($name, $this->t(
+        'The personal identity code is in the wrong format. Enter the whole personal identity code, for example 110492-919P.'
+      ));
     }
-
-    // Checking 9 number integer validation letter.
-    $number = $date->format('dmy') . $individual_number;
-    $ref = $number % 31;
-
-    if (!str_contains(strtoupper($control_character), $alphabet[$ref])) {
-      return FALSE;
+    elseif ($error === PersonalIdentityCode::ERROR_CHECKSUM) {
+      $form_state->setErrorByName($name, $this->t(
+        'The check character of the personal identity code does not match. Check the personal identity code.'
+      ));
     }
+  }
 
-    return TRUE;
+  /**
+   * Returns the "cannot be empty" message for a main or additional applicant.
+   *
+   * @param string $title
+   *   Field title.
+   * @param bool $additional
+   *   TRUE for the additional applicant.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup
+   *   Error message.
+   */
+  private function emptyFieldMessage(string $title, bool $additional): TranslatableMarkup {
+    $args = ['@field' => $title];
+    return $additional
+      ? $this->t('Additional applicant field @field cannot be empty', $args)
+      : $this->t('Field @field cannot be empty', $args);
   }
 
   /**
@@ -604,8 +571,8 @@ HTML;
       catch (\Exception $e) {
         \Drupal::logger('asu_application')->error(
           'Application Delete error: @error',
-          ['@error' => $e->getMessage()]
-              );
+          ['@error' => ExceptionHelper::describe($e)]
+        );
       }
     }
 
@@ -652,16 +619,10 @@ HTML;
       return;
     }
 
-    $dateOfBirth = $values['applicant'][0]['date_of_birth'] ?? '';
-    $personalId = strtoupper(trim((string) ($values['applicant'][0]['personal_id'] ?? '')));
+    $fullHetu = strtoupper(trim((string) ($values['applicant'][0]['national_identification_number'] ?? '')));
     $hashKey = (string) getenv('ASU_HASH_KEY');
 
-    if ($dateOfBirth === '' || $personalId === '' || $hashKey === '') {
-      return;
-    }
-
-    $fullHetu = $this->constructFullHetu($dateOfBirth, $personalId);
-    if ($fullHetu === NULL) {
+    if ($hashKey === '' || PersonalIdentityCode::validate($fullHetu) !== NULL) {
       return;
     }
 
@@ -703,23 +664,6 @@ HTML;
         ->values(array_values($insertFields))
         ->execute();
     }
-  }
-
-  /**
-   * Build a full HETU from date of birth and personal id tail.
-   */
-  private function constructFullHetu(string $dateOfBirth, string $personalId): ?string {
-    $divider = $this->getPersonalIdDivider($dateOfBirth);
-    if (!$divider) {
-      return NULL;
-    }
-
-    $date = new DrupalDateTime($dateOfBirth);
-    if (!$date->hasErrors()) {
-      return $date->format('dmy') . $divider . $personalId;
-    }
-
-    return NULL;
   }
 
   /**
@@ -961,30 +905,13 @@ HTML;
       }
 
       if (in_array($key, ['main_applicant', 'applicant'], TRUE)) {
-        $value = $this->normalizeApplicantPersonalId(is_array($value) ? $value : []);
+        $value = $this->splitApplicantHetu($key, is_array($value) ? $value : []);
       }
 
       if ($this->entity->hasField($key)) {
         $this->entity->set($key, $value);
       }
     }
-  }
-
-  /**
-   * Figure out the divider in henkilötunnus.
-   *
-   * @param string|null $dateString
-   *   Date of birth.
-   *
-   * @return string
-   *   Pid divider.
-   *
-   * @throws \Exception
-   */
-  private function getPersonalIdDivider(?string $dateString) {
-    $dividers = ['18' => '+', '19' => '-', '20' => 'A'];
-    $year = (new \DateTime($dateString))->format('Y');
-    return (isset($dividers[substr($year, 0, 2)])) ? $dividers[substr($year, 0, 2)] : NULL;
   }
 
   /**
@@ -1050,30 +977,46 @@ HTML;
   }
 
   /**
-   * Normalize applicant.
+   * Replaces the submitted HETU with storage values date_of_birth/personal_id.
    *
+   * Empty or invalid codes (possible in drafts) keep the values stored on the
+   * entity, except for an unchecked additional applicant, which stores empty
+   * strings.
+   *
+   * @param string $fieldName
+   *   Field name: 'main_applicant' or 'applicant'.
    * @param array $value
-   *   Value array from user input for 'main_applicant' or 'applicant'.
+   *   User input for the field.
    *
    * @return array
-   *   Normalized value array (same structure).
+   *   The slot without national_identification_number.
    */
-  private function normalizeApplicantPersonalId(array $value): array {
-    $slot = is_array($value) ? $value : [];
+  private function splitApplicantHetu(string $fieldName, array $value): array {
+    $slot = $value;
     $slot[0] = isset($slot[0]) && is_array($slot[0]) ? $slot[0] : [];
 
-    $pid = $slot[0]['personal_id'] ?? '';
-    $dob = $slot[0]['date_of_birth'] ?? NULL;
+    $hetu = (string) ($slot[0]['national_identification_number'] ?? '');
+    unset($slot[0]['national_identification_number']);
 
-    if ($pid !== '' && strlen($pid) === 4) {
-      $pid = $this->getPersonalIdDivider($dob) . $pid;
+    if (PersonalIdentityCode::validate($hetu) === NULL) {
+      $parts = PersonalIdentityCode::split($hetu);
     }
-
-    if ($pid !== '' && strlen($pid) === 5) {
-      $pid = substr($pid, 0, 4) . strtoupper(substr($pid, 4, 1));
+    elseif ($fieldName === 'applicant' && ($slot[0]['has_additional_applicant'] ?? '') !== '1') {
+      $parts = ['date_of_birth' => '', 'personal_id' => ''];
     }
-
-    $slot[0]['personal_id'] = $pid;
+    else {
+      if (trim($hetu) !== '') {
+        // Only drafts get here: final submit validation rejects invalid codes.
+        $this->messenger()->addWarning($this->t('The personal identity code was not saved because it is invalid. Check the personal identity code before submitting the application.'));
+      }
+      $stored = $this->entity->get($fieldName)->first()?->getValue() ?? [];
+      $parts = [
+        'date_of_birth' => $stored['date_of_birth'] ?? '',
+        'personal_id' => $stored['personal_id'] ?? '',
+      ];
+    }
+    $slot[0]['date_of_birth'] = $parts['date_of_birth'];
+    $slot[0]['personal_id'] = $parts['personal_id'];
     return $slot;
   }
 
