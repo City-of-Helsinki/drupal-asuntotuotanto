@@ -139,28 +139,22 @@ if ($reverse_proxy_address = getenv('DRUPAL_REVERSE_PROXY_ADDRESS')) {
 }
 
 if ($blob_storage_name = getenv('AZURE_BLOB_STORAGE_NAME')) {
-  $schemes = [
-    'azure' => [
-      'driver' => 'helfi_azure',
-      'config' => [
-        'name' => $blob_storage_name,
-        'key' => drupal_get_env([
-          'AZURE_BLOB_STORAGE_KEY',
-          'BLOBSTORAGE_ACCOUNT_KEY',
-        ]),
-        'token' => drupal_get_env([
-          'AZURE_BLOB_STORAGE_SAS_TOKEN',
-          'BLOBSTORAGE_SAS_TOKEN',
-        ]),
-        'container' => getenv('AZURE_BLOB_STORAGE_CONTAINER'),
-        'endpointSuffix' => 'core.windows.net',
-        'protocol' => 'https',
-      ],
-      'cache' => TRUE,
-    ],
+  $blob_storage_container = getenv('AZURE_BLOB_STORAGE_CONTAINER');
+  $settings['helfi_azure_fs'] = [
+    'name' => $blob_storage_name,
+    'key' => drupal_get_env([
+      'AZURE_BLOB_STORAGE_KEY',
+      'BLOBSTORAGE_ACCOUNT_KEY',
+    ]),
+    'token' => drupal_get_env([
+      'AZURE_BLOB_STORAGE_SAS_TOKEN',
+      'BLOBSTORAGE_SAS_TOKEN',
+    ]),
+    'container' => $blob_storage_container,
+    'public_url_base' => sprintf('https://%s.blob.core.windows.net/%s', $blob_storage_name, $blob_storage_container),
   ];
+  $settings['file_additional_public_schemes'] = ['azure'];
   $config['helfi_azure_fs.settings']['use_blob_storage'] = TRUE;
-  $settings['flysystem'] = $schemes;
 }
 
 

@@ -34,7 +34,6 @@
         "drupal/encrypt": "^3.2",
         "drupal/externalauth": "^2.0",
         "drupal/field_group": "^4.0",
-        "drupal/flysystem": "^3.0",
         "drupal/gdpr_compliance": "^1.25",
         "drupal/gin": "^5.0",
         "drupal/gin_login": "^2.1",
@@ -202,8 +201,7 @@
             "ignore-dependency-patches": [
                 "drupal/helfi_platform_config",
                 "drupal/big_pipe_sessionless",
-                "drupal/helfi_azure_fs",
-                "drupal/flysystem"
+                "drupal/helfi_azure_fs"
             ]
         },
         "drupal-lenient": {
