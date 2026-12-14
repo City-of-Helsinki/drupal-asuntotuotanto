@@ -87,9 +87,9 @@
         "firebase/php-jwt": "^7.0",
         "kenwheeler/slick": "^1.8",
         "mglaman/composer-drupal-lenient": "^1.0",
-        "onelogin/php-saml": "^4.3",
+        "onelogin/php-saml": "^4.6",
         "psr/http-message": "^1.1",
-        "robrichards/xmlseclibs": "^3.1.5",
+        "robrichards/xmlseclibs": "^4.0",
         "steverhoades/oauth2-openid-connect-server": "^2.6.1",
         "symfony/polyfill-intl-idn": "1.38.1 as 1.37.0",
         "zaporylie/composer-drupal-optimizations": "^1.2"
