@@ -1,5 +1,5 @@
 {
-    "_hash": "b5e91bc9389e6a9a8acea8b663ca32b1bf42a3f59f5305577d3f9feff03e1ca0",
+    "_hash": "8a8b1d2f1065705bd893fa3100a031a7118fe8df9a437e9f93dd4bda1dee4eb3",
     "patches": {
         "drupal/helfi_platform_config": [
             {
@@ -69,6 +69,16 @@
                 "description": "[D11.1] Implement EntityInterface::getBundleEntity/getOriginal/setOriginal on TokenAuthUser",
                 "url": "patches/simple_oauth-d11-entity-interface-methods.patch",
                 "sha256": "5044b209e54c399a35d447677f414baf0c896dfc2dab83f4d0ee8039dc89867c",
+                "depth": 1,
+                "extra": {
+                    "provenance": "root"
+                }
+            },
+            {
+                "package": "drupal/simple_oauth",
+                "description": "[lcobucci/jwt 5] Keep private claims with the immutable token builder",
+                "url": "patches/simple_oauth-lcobucci-jwt5-immutable-builder.patch",
+                "sha256": "4d67d6f4f12387c3ac29a30f9f9cc18fd95a16812f7715575fb5f406b7f5a3b0",
                 "depth": 1,
                 "extra": {
                     "provenance": "root"

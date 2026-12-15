@@ -1,0 +1,13 @@
+diff --git a/src/Entities/AccessTokenEntity.php b/src/Entities/AccessTokenEntity.php
+index 19eef60..2ab1955 100644
+--- a/src/Entities/AccessTokenEntity.php
++++ b/src/Entities/AccessTokenEntity.php
+@@ -45,7 +45,7 @@ class AccessTokenEntity implements AccessTokenEntityInterface {
+       ->withClaim('scope', $this->getScopes());
+ 
+     foreach ($private_claims as $claim_name => $value) {
+-      $builder->withClaim($claim_name, $value);
++      $builder = $builder->withClaim($claim_name, $value);
+     }
+ 
+     return $builder->getToken($config->signer(), $config->signingKey());
