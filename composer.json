@@ -34,7 +34,6 @@
         "drupal/encrypt": "^3.2",
         "drupal/externalauth": "^2.0",
         "drupal/field_group": "^4.0",
-        "drupal/flysystem": "^3.0",
         "drupal/gdpr_compliance": "^1.25",
         "drupal/gin": "^5.0",
         "drupal/gin_login": "^2.1",
@@ -86,6 +85,7 @@
         "drush/drush": "^13.8",
         "firebase/php-jwt": "^7.0",
         "kenwheeler/slick": "^1.8",
+        "lcobucci/jwt": "5.7.0 as 4.3.0",
         "mglaman/composer-drupal-lenient": "^1.0",
         "onelogin/php-saml": "^4.6",
         "psr/http-message": "^1.1",
@@ -178,7 +178,8 @@
                 "[D11] Allow installing simple_oauth 5.x on Drupal 11": "patches/simple_oauth-drupal11-core-version.patch",
                 "[D11] Fix simple_oauth normalizer signatures for Symfony 7": "patches/simple_oauth-symfony7-normalizer-signatures.patch",
                 "[Symfony 7] Fix BasicAuthSwap handle signature": "patches/simple_oauth-symfony7-basicauthswap-handle-signature.patch",
-                "[D11.1] Implement EntityInterface::getBundleEntity/getOriginal/setOriginal on TokenAuthUser": "patches/simple_oauth-d11-entity-interface-methods.patch"
+                "[D11.1] Implement EntityInterface::getBundleEntity/getOriginal/setOriginal on TokenAuthUser": "patches/simple_oauth-d11-entity-interface-methods.patch",
+                "[lcobucci/jwt 5] Keep private claims with the immutable token builder": "patches/simple_oauth-lcobucci-jwt5-immutable-builder.patch"
             },
             "drupal/config_terms": {
                 "Drupal 11 compatibility fixes": "https://www.drupal.org/files/issues/2024-06-02/config_terms.1.x-dev.rector.patch"
@@ -202,8 +203,7 @@
             "ignore-dependency-patches": [
                 "drupal/helfi_platform_config",
                 "drupal/big_pipe_sessionless",
-                "drupal/helfi_azure_fs",
-                "drupal/flysystem"
+                "drupal/helfi_azure_fs"
             ]
         },
         "drupal-lenient": {

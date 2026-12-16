@@ -78,6 +78,9 @@ jobs:
           drush php:eval '$storage = \Drupal::service("config.storage"); foreach ($storage->listAll("views.view.") as $name) { $data = $storage->read($name); if (empty($data["id"])) { $storage->delete($name); } }'
           # deploy runs updatedb before cim; overlay sync first so DB matches
           # conf/cmi (e.g. views without deprecated plugins) before post-updates.
+          # --partial never deletes config, so modules dropped from conf/cmi
+          # must be uninstalled first to remove their dependent config.
+          if drush pm:list --status=enabled --field=name | grep -qx flysystem; then drush pm:uninstall -y flysystem; fi
           drush cim -y --partial
           drush deploy
 
